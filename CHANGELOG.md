@@ -1,0 +1,53 @@
+# Changelog
+
+## 1.1.0 — 2026-12-18
+
+Parser (index schema 2; rebuild with `python build_index.py`):
+- Recovered 246 references the first version lost. It now misses 2, both
+  malformed in the source. The lost references were in these layouts:
+  - a page number before the reference (`(224) {CH 223.2}`, `-338- {18MR 337.6}`);
+  - a reference at the start of a line, or two on one line;
+  - paragraphs indented by one space;
+  - one-line paragraphs that were taken for headings;
+  - indented verse.
+- Paragraphs broken by a page number, and Folio paragraphs that span blank
+  lines (an introduction, poems, then a citation such as `R. V.`), are now
+  kept whole.
+- Numbered letter titles (`1 - No Colonizing`) are no longer treated as
+  separate works. That removed 90 false works.
+- Bylines, page dashes, separators and table-of-contents lines no longer
+  replace headings. Subheadings are stored separately from chapter and
+  article titles.
+- Notes wholly in brackets are flagged as editorial.
+- Lettered front-matter pages (`GC88 a.1`) are accepted, and so is a
+  periodical reference missing a comma.
+- Added the Bible abbreviations `Thes.` and `Canticles`.
+- `build_index.py` runs without arguments. It writes `egw.sqlite.new` when
+  the index is in use.
+
+Server:
+- `egw_outline` pages its results and can filter by year or text. The Review
+  and Herald previously returned thousands of lines.
+- `egw_get` takes ranges across pages (`DA 123.2-124.1`), en dashes,
+  abbreviated and ISO periodical dates, `:` as the separator, and lists of
+  references. It shows every paragraph when a reference is duplicated in the
+  source.
+- Search treats hyphenated and apostrophe words as phrases, keeps quoted
+  phrases inside a normal query, and gives a clear message for bad FTS syntax
+  or an empty query.
+- `egw_scripture` accepts `Jn`, `Mt`, `Mk`, `Lk`, `1John`, `I John`, reversed
+  ranges and en dashes, and names the candidates for an ambiguous
+  abbreviation.
+- Results show work · chapter/article · subheading.
+- Number and true/false values sent as strings are understood.
+- Output is capped at 60,000 characters.
+- `resources/list` and `prompts/list` are answered.
+- The server swaps in `egw.sqlite.new` at start-up, and refuses an index
+  built by an older version.
+- Added `test_server.py`: 81 end-to-end checks.
+
+## 1.0.0 — 2026-12-18
+
+- First version: a Folio Views text export indexed into SQLite FTS5, and
+  nine MCP tools (search, count, get, context, read, outline, list works,
+  Scripture index, about).

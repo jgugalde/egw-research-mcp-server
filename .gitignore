@@ -1,0 +1,18 @@
+# Built index and export: rebuild from your own EGW Research 2008 copy
+*.sqlite
+*.sqlite.new
+*.sqlite-journal
+data/*
+!data/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
