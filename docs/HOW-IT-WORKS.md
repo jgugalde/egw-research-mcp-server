@@ -9,6 +9,19 @@ does not read those files. It uses Folio's own **File → Export** command,
 which writes the infobase as plain text (`Generic Text`). This edition does
 not offer the richer Folio Flat File format.
 
+Three infobases are indexed, each with its own parser in `build_index.py`:
+
+| Export | Infobase file | Parser | Library code |
+|---|---|---|---|
+| `data/egw-comp.txt` | `egw-comp.nfo`, The Published Ellen G. White Writings | `parse_egw` | `EGW` |
+| `data/apl-wap.txt` | `apl-wap.nfo`, Words of the Adventist Pioneers | `parse_apl` | `APL` |
+| `data/apl-hist.txt` | `apl-hist.nfo`, Historical Reference Works | `parse_hist` | `HIST` |
+
+The parsers feed one `Writer`, which assigns work and paragraph ids, extracts
+Bible citations from every paragraph, and builds the full-text index.
+
+# Ellen G. White writings (`parse_egw`)
+
 ## The export format
 
 Generic Text loses Folio's markup, but the layout is consistent:
@@ -82,32 +95,155 @@ breaks:
     - verse ranges (`14:6-12`) and lists (`58:13, 14`);
     - continuations (`Colossians 2:6; 3:1`).
 
-## Validation
+# Words of the Adventist Pioneers (`parse_apl`)
 
-These checks were run against the full 2008 export:
+## The export format
+
+The export is 281 MB and 1.15 million lines, from 803,279 Folio records. It is
+laid out differently from Ellen White's writings:
+
+```
+Andrews, John Nevins (1829-1883)                    <- author, with a biography
+The Commandment to Restore and to Build Jerusalem
+Name: <TAB>The Commandment to Restore and to Build Jerusalem    <- metadata block
+Book Code: <TAB>CRBJ
+Author: <TAB>Andrews, John Nevins
+Author Code: <TAB>JNA
+Date of Publication: <TAB>1865
+Publisher: <TAB>...
+Publication Type: <TAB>Book
+Number of Pages: <TAB>55
+
+    Chapter 1: THE SUBJECT STATED<TAB>5             <- table of contents (tab, page)
+Chapter 2: THE DECREE OF CYRUS                      <- heading
+Mr. T., in order to extend the 483 prophetic        <- paragraph at the margin
+7                                                   <- page number
+days from the decree ... birth. {1865 JNA, CRBJ 6.5}
+```
+
+Periodical article collections, and the chronological run of periodicals from
+1840, have no metadata block. They are headed by lines such as
+`The Advent Review and Sabbath Herald, Vol. 54 (1879)`, then a date line, then
+an article citation such as
+`"The Death of Saul" The Advent Review And Sabbath Herald 54, 25, p. 195.`
+
+A reference has the form `{[date] AUTHOR, WORK page.para}`. The date can be
+`1865`, `July 12, 1894`, `April 1902`, `May, 1893` or `ND`, or be left out.
+The author code may end in `e` for an editor (`UrSe`), or be `N/A`.
+
+## Parsing rules
+
+1. **Metadata blocks** (`Name:`, `Book Code:`, … `Number of Pages:`) register
+   a work: its title, year, author, and type. The type becomes the
+   collection: BOOKS, PAMPHLETS, LETTERS, STUDY GUIDES or SERMONS. Words like
+   `PERIODICALS` also occur inside the text, so they are not trusted as
+   section markers.
+2. **Works** are created from the work code in each paragraph's reference.
+   Codes with no metadata block are periodicals. Each is named from its
+   article citation lines (most reliable), else from its volume or
+   `… Articles (1879-1904)` headings, else from a `Title (year)` heading.
+3. **Paragraphs:** lines are collected until a line ends in a reference, so a
+   paragraph broken by a page number is kept whole. Text before each of
+   several references on one line is closed by that reference.
+4. **Blank lines** end a block that had no reference. Up to three short lines
+   become heading lines, joined as `date — article title`. Title-page lines
+   are left out of headings: everything before a "Table of Contents" line,
+   "Information about this Book", and bylines such as "By Eld. J. N.
+   Andrews". Longer text (book descriptions, biographies) is kept as a
+   paragraph without a reference and attached to the next work.
+5. **Tabs:** a tabbed line with no reference that ends in a page number is a
+   table-of-contents line and is skipped. Other tabbed lines (tables,
+   indented verse) are kept as text.
+6. **Authors:** the author code of each reference is translated through the
+   metadata blocks once the whole file has been read. `UrSe` becomes
+   `Smith, Uriah (editor)`. Codes with no metadata keep the code, e.g.
+   `WAS (editor)`. `N/A` gives no author.
+
+# Historical Reference Works (`parse_hist`)
+
+The export is 21 MB, from 29,936 Folio records. It holds five works, one per
+author:
+- J. H. Merle d'Aubigné, *History of the Reformation of the Sixteenth
+  Century* (`HRSC`)
+- Alfred Edersheim, *The Bible History, Old Testament* (`BHOT`)
+- John Foxe, *Fox's Book of Martyrs* (`FBM`)
+- Martin Luther, *Luther on Galatians* (`LUGA`)
+- J. A. Wylie, *History of Protestantism* (`HIPR`)
+
+The text has **no references**: only one `{…}` occurs in the whole file. The
+parser builds the structure from the layout:
+
+1. `Surname, Names (1794-1872)` starts an author, and the next line is the
+   work's title. The work code is taken from the title's initials.
+2. Page-number lines are dropped. Text split by one is joined again when the
+   next line starts in lowercase, or when the line before had no final
+   punctuation.
+3. A short line without final punctuation is a heading. Lines that begin with
+   Volume, Book or Part, and `History of …—Volume n`, are the main heading.
+   Chapter numbers, chapter summaries and Bible-passage lines become the
+   subheading.
+4. Every other line is a paragraph, cited as `{CODE ¶n}`, where n is its
+   number within the work. These citations stay the same as long as the
+   export and the parser do.
+
+# Validation
+
+These checks were run against the full 2008 exports.
+
+## Ellen G. White writings
 
 | Check | Result |
 |---|---|
 | References in the export vs. in the index | 250,293 vs. 250,279. The 14 differences are 12 braces around ordinary words and 2 references that are malformed in the source (`{PH095 41}` has no paragraph number; `{CTBH v.1}` stands on a table-of-contents line). |
 | 400 random paragraphs compared with the source | All match. Each starts where the source paragraph starts and ends at its reference. |
-| `test_server.py` | 81 checks pass. No call takes over 1.5 seconds. Ranked searches for very common words such as "the" take about 0.2 s. |
 
-## Index schema (`egw.sqlite`)
+
+## Words of the Adventist Pioneers
+
+| Check | Result |
+|---|---|
+| References in the export vs. in the index | 536,712 vs. 536,602. Of the 110 missing, 72 are malformed in the source (no paragraph number, e.g. `{April 2, 1895 ATJ, GCB 12}`). |
+| 400 random paragraphs compared with the source | 399 match exactly. In the other, an image caption ("Page 393 Picture 3: …") is joined to the start of the paragraph. |
+
+## Historical Reference Works
+
+Sampled paragraphs, headings and page-break joins were checked by hand. No
+page number remains as a heading, and only 54 of the 22,285 paragraphs start
+in lowercase.
+
+## Tests and speed
+
+`test_server.py` runs 110 checks, and all pass. No call takes over 1.5
+seconds. A ranked search for a word as common as "the" across all 821,567
+paragraphs takes about 0.6 s. Typical searches take a few hundredths of a
+second.
+
+# Index schema (`egw.sqlite`, schema 3)
 
 ```sql
-works(id, code, title, year, section, subgroup, n_paras)
+works(id, code, title, year, section, subgroup,
+      library,                          -- EGW, APL or HIST
+      author,                           -- work author (pioneer books, historians)
+      n_paras)
 paras(id, work_id, seq,                 -- seq: order within the work
       ref, ref_code, page, page_label, para, pdate,   -- parsed reference
-      heading, subheading, egw, text)   -- egw = 1 for her own referenced text
+      heading, subheading,
+      main,                             -- 1 = the library's own referenced text
+      author,                           -- paragraph author (pioneer references)
+      text)
 scripture(para_id, book, chapter, v1, v2)
-meta(key, value)                        -- source, built, schema (= 2)
+meta(key, value)                        -- source, built, schema (= 3)
 paras_fts  -- FTS5 over paras.text (unicode61, diacritics removed)
 ```
 
-`page` holds numeric pages. Roman and lettered pages are kept in
-`page_label`. `pdate` is the ISO date of a periodical paragraph.
+`page` holds numeric pages, or the paragraph number for historical works.
+Roman and lettered pages are kept in `page_label`. `pdate` is an ISO date
+(`1894-07-12`, `1902-04` or `1865`) for periodical and dated pioneer
+references.
 
-## Known limitations
+# Known limitations
+
+General:
 
 - **Duplicate references in the source.** Folio sometimes repeats a reference
   on two paragraphs (`{6T 414.3}`). Several articles in one periodical issue
@@ -124,6 +260,30 @@ paras_fts  -- FTS5 over paras.text (unicode61, diacritics removed)
   year the passage was first written.
 - **Edition.** The text is the 2008 CD-ROM edition. The online EGW Writings
   library has since added material and revised some texts.
-- **Other infobases on the CD** (EGW Index, Scripture Index, Webster 1828,
-  KJV, Pioneer Library) are not indexed. The Spanish edition (`EGWEspanol`)
-  has not been tested.
+- **Other infobases on the CD** (EGW Topical Index, Scripture Index, Webster
+  1828, KJV, EGW Biography) are not indexed. The Spanish edition
+  (`EGWEspanol`) has not been tested.
+
+Ellen G. White writings:
+- In *Life Sketches of James White and Ellen G. White* (1880 and 1888, `LS80`
+  and `LS88`), James White's chapters carry Ellen White's references and are
+  indexed as her text.
+
+Words of the Adventist Pioneers:
+- **Untitled periodicals:** five small periodicals or extras have no
+  recognizable title in the export, so their code serves as the title
+  (`GBJ`, `EVCO`, `ADREs`, `ADREx`, `DAAR`).
+- **Editor codes:** codes with no metadata block, such as `WASe`, `LAHe` and
+  `LTNe`, are shown as the code, e.g. `WAS (editor)`. They are not resolved
+  to names.
+- **Codes shared with Ellen White's periodicals:** a few work codes, such as
+  `GCB` and `GCDB`, exist in both libraries. Use `library` to choose.
+- **Headings:** an article's heading is built from the lines before its first
+  paragraph (date, title, volume), so it can include a masthead line.
+
+Historical Reference Works:
+- **Citations:** these works have no printed references. Their `¶` citations
+  are the paragraph's position in this index, not a page in a printed
+  edition. Quote them together with the work title and the chapter shown.
+- **Short lines:** a short line without final punctuation is read as a
+  heading, so a few short poem lines may appear as subheadings.

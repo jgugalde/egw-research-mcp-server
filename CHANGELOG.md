@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.2.0 — 2026-12-18
+
+Two more libraries from the EGW Research 2008 CD (index schema 3; rebuild with
+`python build_index.py`):
+- **Words of the Adventist Pioneers** (`data/apl-wap.txt`, library `APL`): 399
+  works and 542,456 paragraphs, 536,602 of them with references. Works come
+  from the metadata blocks and the reference codes. Periodicals are named from
+  their article citation lines. Every paragraph is credited to the author or
+  editor in its reference.
+- **Historical Reference Works** (`data/apl-hist.txt`, library `HIST`):
+  D'Aubigné, Edersheim, Foxe, Luther and Wylie, with 22,285 paragraphs. The
+  source has no references, so paragraphs are cited as `{CODE ¶n}`.
+- Both are optional. `build_index.py` indexes whichever exports are in
+  `data/`, and the build summary gives one line per library.
+- 99,115 Bible citations are indexed across the three libraries.
+
+Server:
+- New `library` option for search, count, Scripture and list works: `EGW`
+  (the default), `APL`, `HIST`, `all`, or a comma-separated list. Giving
+  `works` alone searches those works wherever they are.
+- Results show the author for the pioneers and historians.
+- `egw_get` accepts pioneer references as printed (`1865 JNA, CRBJ 5.1`), in
+  short form (`CRBJ 5.1`), and historical citations (`HRSC ¶808`).
+- `egw_list_works` groups works by library and shows authors and years. It
+  can search by author name.
+- `egw_about` reports each library.
+- In date order, undated items (`ND`) now come last, not first.
+- `test_server.py` now runs 110 checks.
+
+The Ellen White index is unchanged: 408 works, 256,826 paragraphs and 250,279
+references, identical to 1.1.0.
+
 ## 1.1.0 — 2026-12-18
 
 Parser (index schema 2; rebuild with `python build_index.py`):

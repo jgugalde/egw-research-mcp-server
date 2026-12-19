@@ -1,17 +1,31 @@
 # Tool reference
 
-All tools are read-only. Each paragraph is returned with its reference and
-location:
+All tools are read-only. The index holds three libraries:
+
+| `library` | Contents | Reference form |
+|---|---|---|
+| `EGW` (default) | Ellen G. White's Complete Published Writings | `{DA 123.2}`, `{RH, November 21, 1907 par. 1}` |
+| `APL` | Words of the Adventist Pioneers | `{1865 JNA, CRBJ 5.1}`, `{July 12, 1894 ATJ, AMS 218.2}` (date, author code, work code, page.paragraph) |
+| `HIST` | Historical Reference Works | `{HRSC ¶808}` (work code and paragraph number, since the source has no references) |
+
+Each paragraph is returned with its reference and location. For the pioneers
+and historians, the location includes the author:
 
 ```
 {DA 123.2} — The Desire of Ages (1898) · Chap. 12 - The Temptation
-Jesus rested upon the wisdom and strength of His heavenly Father. ...
+{1865 JNA, CRBJ 5.1} — Andrews, John Nevins · The Commandment to Restore and to Build Jerusalem · Chapter 1: THE SUBJECT STATED
+{HRSC ¶808} — D'Aubigne, J.H. Merle · History of the Reformation of the Sixteenth Century · Book 3—... · Chapter 5 — ...
 ```
 
+A pioneer periodical article is credited to the author in its reference. An
+editor shows as, e.g., `Smith, Uriah (editor)`. Editor codes the CD doesn't
+name show as the code, e.g. `WAS (editor)`.
+
 A paragraph without its own reference (forewords, compilers' notes, some
-front matter) is shown as `(no reference)`. Text that is not Ellen White's
-own words is tagged `[editorial]`. Search, count and Scripture lookups leave
-editorial text out unless `include_editorial` is `true`.
+front matter, book descriptions in the pioneer library) is shown as
+`(no reference)`. Text that is not the library's own referenced text is
+tagged `[editorial]` or `[no reference]`. Search, count and Scripture lookups
+leave it out unless `include_editorial` is `true`.
 
 Numbers and true/false values may be given as JSON values or as strings
 (`5`, `"5"`, `true`, `"true"`).
@@ -22,9 +36,10 @@ Numbers and true/false values may be given as JSON values or as strings
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `works` | array of codes, or a comma-separated string | Limit to these works, e.g. `["DA","GC","RH"]`. Codes come from `egw_list_works`. Some periodical codes (`RH`, `GH`, `SW` and others) cover more than one title. |
-| `section` | `BOOKS`, `PERIODICALS`, `PAMPHLETS`, `MANUSCRIPT RELEASES`, `MISCELLANEOUS COLLECTIONS` | Limit to one collection. |
-| `year_from`, `year_to` | integer | For periodicals, the issue date. Otherwise the work's publication year. Compilations carry their compilation year. |
+| `library` | `EGW` (default), `APL`, `HIST`, `all`, or several comma-separated (`"EGW,APL"`) | Which writings to search. Aliases: `pioneers`, `historical`. If `works` is given without `library`, the works' own libraries are used. |
+| `works` | array of codes, or a comma-separated string | Limit to these works, e.g. `["DA","GC","RH"]` or `["ARSH"]`. Codes come from `egw_list_works`. Some codes cover more than one title: `RH`, `GH` and `SW` in Ellen White's periodicals, and `GCB`, `GCDB` and a few others, which exist in both her writings and the pioneers'. |
+| `section` | string | Limit to one collection. Ellen White: `BOOKS`, `PERIODICALS`, `PAMPHLETS`, `MANUSCRIPT RELEASES`, `MISCELLANEOUS COLLECTIONS`. Pioneers: `BOOKS`, `PERIODICALS`, `PAMPHLETS`, `LETTERS`, `STUDY GUIDES`, `SERMONS`. Historical: `HISTORICAL WORKS`. |
+| `year_from`, `year_to` | integer | For periodicals and dated pioneer references, the date in the reference. Otherwise the work's publication year. Compilations carry their compilation year. Historical works have no year. |
 | `include_editorial` | boolean, default `false` | Also include prefaces, forewords and compilers' notes. |
 
 ---
@@ -57,11 +72,15 @@ Examples:
 {"query": "righteousness by faith", "mode": "phrase"}
 {"query": "sanctuary cleansing", "mode": "near", "distance": 5, "works": ["GC", "EW"]}
 {"query": "shut door", "year_from": 1844, "year_to": 1851, "sort": "chronological"}
+{"query": "shut door", "library": "APL", "year_to": 1851, "sort": "chronological"}
+{"query": "righteousness by faith", "mode": "phrase", "library": "all"}
 ```
 
 ## egw_count
 
-Counts matching paragraphs, broken down by work and by collection.
+Counts matching paragraphs, broken down by work and by collection. When more
+than one library is counted, works and collections are labelled with their
+library, e.g. `EGW:GC` and `APL:ARSH`.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -93,6 +112,9 @@ Accepted forms:
 | Periodical paragraph range | `RH, Nov 21, 1907 par 2-5` |
 | Whole periodical article | `RH Nov 21 1907` |
 | Multi-word periodical code | `AU Gleaner, February 1, 1905 par. 1` |
+| Pioneer reference as printed | `1865 JNA, CRBJ 5.1`, `{July 12, 1894 ATJ, AMS 218.2}` |
+| Pioneer reference, short form | `CRBJ 5.1`, `CRBJ 7.1-2`, `CRBJ 5`. A periodical page such as `ARSH 59.19` can match several issues. |
+| Historical work paragraph | `HRSC ¶808`, `HRSC 808`, `HRSC 808-812` |
 
 Book codes are matched exactly first, then ignoring case. A few references
 occur twice in the source itself (e.g. `{6T 414.3}`, or several articles in
@@ -137,15 +159,20 @@ reference each one starts at.
 
 ## egw_list_works
 
+Lists works grouped by library and collection. Pioneer works show their year
+and author.
+
 | Parameter | Meaning |
 |---|---|
+| `library` | `EGW`, `APL`, `HIST` or `all` (the default here). |
 | `section` | Limit to one collection. |
-| `query` | Text in the title or code, e.g. `Testimonies`. |
+| `query` | Text in the title, code or author, e.g. `Testimonies`, `Loughborough`. |
 
 ## egw_scripture
 
-Finds paragraphs where Ellen White cites a Bible passage by chapter and
-verse.
+Finds paragraphs that cite a Bible passage by chapter and verse. It searches
+Ellen White's writings by default; set `library` for the pioneers or the
+historians.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -154,7 +181,7 @@ verse.
 | `full_text` | `true` | Whole paragraphs, or only their references. |
 | `limit` | 25 | 1 to 100. |
 | `offset` | 0 | For paging. |
-| *plus the common filters* | | |
+| *plus the common filters* | | including `library` |
 
 A verse range matches any citation that overlaps it. An abbreviation that
 could mean more than one book (`Phi` for Philippians or Philemon) returns an
@@ -163,4 +190,5 @@ error naming the candidates. Only citations written with chapter and verse
 
 ## egw_about
 
-Reports the index's build date, its source file, and counts by collection.
+Reports the index's build date and source files, with paragraph counts for
+each library and collection.

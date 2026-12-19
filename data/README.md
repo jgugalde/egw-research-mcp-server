@@ -1,12 +1,22 @@
 # data/
 
-Put your EGW Research 2008 export here, named `egw-comp.txt`. Everything in
-this folder except this README is git-ignored. The text is copyright the
-Ellen G. White Estate and must not be committed.
+Put your EGW Research 2008 exports here under these names:
 
-## Making the export
+| File | Infobase (main-menu button) | Required? |
+|---|---|---|
+| `egw-comp.txt` | The Published Ellen G. White Writings (*EGW Writings*) | yes |
+| `apl-wap.txt` | Words of the Adventist Pioneers | optional |
+| `apl-hist.txt` | Historical Reference Works (*Historical Works*) | optional |
 
-You need EGW Research 2008 installed from your CD-ROM. It takes a few minutes.
+Everything in this folder except this README is git-ignored. The texts are
+copyright the Ellen G. White Estate and the Adventist Pioneer Library, and
+must not be committed.
+
+## Making an export
+
+You need EGW Research 2008 installed from your CD-ROM. Each export takes a few
+minutes. The steps below are for the Ellen White writings. The other two work
+the same way; see [The optional libraries](#the-optional-libraries).
 
 1. **Start EGW Research 2008.** It opens Folio Views on the main menu of the
    Ellen White writings. The title bar should read
@@ -46,6 +56,22 @@ Other editions give a different size. A file of only a few megabytes means
 the export range was still *Current View*: export again with
 *Entire Infobase*.
 
+## The optional libraries
+
+On the main menu, click **Words of the Adventist Pioneers** or **Historical
+Works**. The title bar changes to *Words of the Adventist Pioneers* (about
+`803,279` records) or *Historical Reference Works* (about `29,936` records).
+Then repeat steps 2–4 with these file names:
+
+| Infobase | File name | Size (Comprehensive Research Edition) | Export time |
+|---|---|---|---|
+| Words of the Adventist Pioneers | `…\data\apl-wap.txt` | about 281 MB, 1.15 million lines | about 2 minutes |
+| Historical Reference Works | `…\data\apl-hist.txt` | about 21 MB | a few seconds |
+
+The pioneers' file begins with `Words of the Adventist Pioneers Menu`, and the
+historical file with `Historical Reference Works Menu`. While Folio is writing
+a file, other programs can't open it. Wait for the export dialog to close.
+
 ## Next
 
 From the project folder, build the index:
@@ -54,5 +80,5 @@ From the project folder, build the index:
 python build_index.py
 ```
 
-See the main [README](../README.md#5-build-the-index) for the expected
-output.
+It indexes every export it finds here. See the main
+[README](../README.md#5-build-the-index) for the expected output.

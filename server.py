@@ -18,7 +18,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("EGW_DB", os.path.join(HERE, "egw.sqlite"))
-SERVER_INFO = {"name": "egw-research", "version": "1.1.0"}
+SERVER_INFO = {"name": "egw-research", "version": "1.2.0"}
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 MAX_OUT = 60000          # characters per tool result
 
@@ -39,8 +39,8 @@ def db():
         uri = "file:" + DB_PATH.replace("\\", "/") + "?mode=ro"
         _db = sqlite3.connect(uri, uri=True, check_same_thread=False)
         _db.row_factory = sqlite3.Row
-        cols = [r[1] for r in _db.execute("PRAGMA table_info(paras)")]
-        if "subheading" not in cols:
+        cols = [r[1] for r in _db.execute("PRAGMA table_info(works)")]
+        if "library" not in cols:
             raise RuntimeError("The index is from an older version. Rebuild it with build_index.py.")
     return _db
 
@@ -88,8 +88,28 @@ MONTHS = "January February March April May June July August September October No
 MON_ABBR = {m[:3].lower(): i for i, m in enumerate(MONTHS, 1)}
 
 
+LIB_NAMES = {"EGW": "Ellen G. White writings", "APL": "Words of the Adventist Pioneers",
+             "HIST": "Historical Reference Works"}
+LIB_ALIASES = {"egw": "EGW", "white": "EGW", "ellen white": "EGW", "apl": "APL", "pioneer": "APL",
+               "pioneers": "APL", "adventist pioneers": "APL", "hist": "HIST", "historical": "HIST",
+               "history": "HIST", "historical works": "HIST"}
+
+
+def author_of(r):
+    keys = r.keys()
+    if "library" in keys and r["library"] == "EGW":
+        return None
+    a = r["author"] if "author" in keys else None
+    if not a and "wauthor" in keys:
+        a = r["wauthor"]
+    return a
+
+
 def place(r):
     parts = [r["title"]]
+    a = author_of(r)
+    if a:
+        parts.insert(0, a)
     if r["heading"]:
         parts.append(r["heading"])
     if r["subheading"]:
@@ -103,7 +123,12 @@ def cite(r):
 
 
 def fmt_para(r):
-    tag = "" if r["egw"] else " [editorial / not EGW text]"
+    if r["main"]:
+        tag = ""
+    elif r["library"] == "EGW":
+        tag = " [editorial / not EGW text]"
+    else:
+        tag = " [no reference]"
     return "%s%s\n%s" % (cite(r), tag, r["text"])
 
 
@@ -164,9 +189,30 @@ def fts_query(q, mode, distance=10):
 
 
 YEAR = "COALESCE(CAST(substr(p.pdate,1,4) AS INTEGER), w.year)"
-DATE_ORDER = "COALESCE(p.pdate, CAST(w.year AS TEXT)), p.id"
-BASE = ("SELECT p.*, w.code AS wcode, w.title, w.year, w.section FROM paras p "
-        "JOIN works w ON w.id=p.work_id ")
+DATE_ORDER = ("COALESCE(p.pdate, CAST(w.year AS TEXT)) IS NULL, "   # undated items last
+              "COALESCE(p.pdate, CAST(w.year AS TEXT)), p.id")
+BASE = ("SELECT p.*, w.code AS wcode, w.title, w.year, w.section, w.library, w.author AS wauthor "
+        "FROM paras p JOIN works w ON w.id=p.work_id ")
+
+
+def libraries(a, works_given):
+    """The libraries to search: EGW by default, unless the works chosen say otherwise."""
+    v = a.get("library")
+    if v in (None, "", []):
+        return None if works_given else ["EGW"]
+    vals = v if isinstance(v, list) else re.split(r"[,;]+", str(v))
+    out = []
+    for x in vals:
+        x = str(x).strip()
+        if not x:
+            continue
+        if x.lower() == "all":
+            return None
+        lib = LIB_ALIASES.get(x.lower()) or (x.upper() if x.upper() in LIB_NAMES else None)
+        if not lib:
+            raise ValueError("Unknown library %r. Use EGW, APL (Adventist Pioneers), HIST (historical works) or all." % x)
+        out.append(lib)
+    return out or ["EGW"]
 
 
 def filters(a, where, params):
@@ -174,11 +220,15 @@ def filters(a, where, params):
     if ids:
         where.append("p.work_id IN (%s)" % ",".join("?" * len(ids)))
         params += ids
+    libs = libraries(a, bool(ids))
+    if libs:
+        where.append("w.library IN (%s)" % ",".join("?" * len(libs)))
+        params += libs
     if a.get("section"):
         where.append("w.section = ? COLLATE NOCASE")
         params.append(a["section"])
     if not arg_bool(a, "include_editorial"):
-        where.append("p.egw = 1")
+        where.append("p.main = 1")
     if a.get("year_from") not in (None, ""):
         where.append(YEAR + " >= ?")
         params.append(arg_int(a, "year_from", 0))
@@ -250,7 +300,11 @@ def ref_where(ref):
 
 
 def lookup(ref, limit=300):
-    where, params, kind = ref_where(ref)
+    exact = re.sub(r"\s+", " ", ref.strip().strip("{}").strip())
+    rows = db().execute(BASE + "WHERE p.ref=? ORDER BY p.id LIMIT ?", (exact, limit)).fetchall()
+    if rows:
+        return rows
+    where, params, kind = ref_where(ref.replace("\u00b6", " "))
     sql = BASE + "WHERE " + where + " ORDER BY p.id LIMIT ?"
     rows = db().execute(sql, params + [limit]).fetchall()
     if not rows and kind == "book":
@@ -283,7 +337,8 @@ def t_search(a):
     sort = a.get("sort") or "relevance"
     order = {"relevance": "f.rank", "chronological": DATE_ORDER, "canonical": "p.id"}.get(sort, "f.rank")
     full = arg_bool(a, "full_text")
-    sql = ("SELECT p.*, w.title, w.year, snippet(paras_fts, 0, '«', '»', ' … ', 40) AS snip "
+    sql = ("SELECT p.*, w.title, w.year, w.library, w.author AS wauthor, "
+           "snippet(paras_fts, 0, '«', '»', ' … ', 40) AS snip "
            + frm + " ORDER BY " + order + " LIMIT ? OFFSET ?")
     rows = run_fts(sql, params + [limit, offset]).fetchall()
     if not total:
@@ -292,7 +347,7 @@ def t_search(a):
     out = ["%d paragraphs match %s (showing %d-%d, sorted by %s)."
            % (total, fq, offset + 1 if rows else 0, offset + len(rows), sort)]
     for i, r in enumerate(rows, offset + 1):
-        out.append("%d. %s%s\n   %s" % (i, cite(r), "" if r["egw"] else " [editorial]",
+        out.append("%d. %s%s\n   %s" % (i, cite(r), "" if r["main"] else " [editorial]",
                                        r["text"] if full else r["snip"]))
     if total > offset + len(rows):
         out.append("More results: call again with offset=%d." % (offset + len(rows)))
@@ -305,18 +360,21 @@ def t_count(a):
     filters(a, where, params)
     frm = ("FROM paras_fts f JOIN paras p ON p.id=f.rowid JOIN works w ON w.id=p.work_id WHERE "
            + " AND ".join(where))
-    rows = run_fts("SELECT w.code, w.title, w.section, count(*) n " + frm +
+    rows = run_fts("SELECT w.code, w.title, w.section, w.library, count(*) n " + frm +
                    " GROUP BY w.id ORDER BY n DESC", params).fetchall()
     total = sum(r["n"] for r in rows)
     if not total:
         return "No paragraphs match %s." % fq
     by_sec = {}
+    multi = len({r["library"] for r in rows}) > 1
     for r in rows:
-        by_sec[r["section"]] = by_sec.get(r["section"], 0) + r["n"]
+        key = ("%s %s" % (r["library"], r["section"])) if multi else r["section"]
+        by_sec[key] = by_sec.get(key, 0) + r["n"]
     lim = arg_int(a, "limit", 40, 1, 500)
     out = ["%d matching paragraphs in %d works for %s." % (total, len(rows), fq),
            "By collection: " + ", ".join("%s %d" % kv for kv in sorted(by_sec.items(), key=lambda x: -x[1]))]
-    out += ["%5d  %s - %s" % (r["n"], r["code"], r["title"]) for r in rows[:lim]]
+    out += ["%5d  %s%s - %s" % (r["n"], (r["library"] + ":") if multi else "", r["code"], r["title"])
+            for r in rows[:lim]]
     if len(rows) > lim:
         out.append("(%d more works; raise limit to see them)" % (len(rows) - lim))
     if arg_bool(a, "by_decade"):
@@ -414,22 +472,30 @@ def t_read(a):
 
 def t_list_works(a):
     where, params = [], []
+    libs = libraries(a, False) if a.get("library") else None
+    if libs:
+        where.append("library IN (%s)" % ",".join("?" * len(libs)))
+        params += libs
     if a.get("section"):
         where.append("section=? COLLATE NOCASE")
         params.append(a["section"])
     if a.get("query"):
-        where.append("(title LIKE ? OR code LIKE ?)")
-        params += ["%" + a["query"] + "%"] * 2
+        where.append("(title LIKE ? OR code LIKE ? OR author LIKE ?)")
+        params += ["%" + a["query"] + "%"] * 3
     rows = db().execute("SELECT * FROM works" + (" WHERE " + " AND ".join(where) if where else "")
-                        + " ORDER BY id", params).fetchall()
+                        + " ORDER BY library='HIST', library='APL', "
+                        "(SELECT min(id) FROM works w2 WHERE w2.library=works.library AND w2.section=works.section), id",
+                        params).fetchall()
     if not rows:
         return "No works match."
     out, sec = ["%d works" % len(rows)], None
     for r in rows:
-        if r["section"] != sec:
-            sec = r["section"]
-            out.append("\n# %s" % sec)
-        out.append("%s - %s  [%d paragraphs]" % (r["code"], r["title"], r["n_paras"]))
+        if (r["library"], r["section"]) != sec:
+            sec = (r["library"], r["section"])
+            out.append("\n# %s — %s" % (LIB_NAMES.get(r["library"], r["library"]), r["section"]))
+        by = (" — %s" % r["author"]) if r["author"] and r["library"] != "EGW" else ""
+        yr = (" (%s)" % r["year"]) if r["year"] and r["library"] != "EGW" else ""
+        out.append("%s - %s%s%s  [%d paragraphs]" % (r["code"], r["title"], yr, by, r["n_paras"]))
     return clip("\n".join(out))
 
 
@@ -452,7 +518,7 @@ def t_outline(a):
         groups = db().execute(
             "SELECT heading, min(seq) s, count(*) n, min(CASE WHEN ref IS NOT NULL THEN id END) fid "
             "FROM paras WHERE " + " AND ".join(where) + " GROUP BY heading ORDER BY s", params).fetchall()
-        out.append("%s - %s (%s): %d sections%s" % (w["code"], w["title"], w["section"], len(groups),
+        out.append("%s - %s (%s, %s): %d sections%s" % (w["code"], w["title"], w["library"], w["section"], len(groups),
                                                    " (showing %d-%d)" % (offset + 1, min(len(groups), offset + limit))
                                                    if len(groups) > limit else ""))
         for g in groups[offset:offset + limit]:
@@ -518,7 +584,7 @@ def t_scripture(a):
            + " AND ".join(where))
     total = db().execute("SELECT count(DISTINCT p.id) " + frm, params).fetchone()[0]
     order = DATE_ORDER if a.get("sort") == "chronological" else "w.section!='BOOKS', p.id"
-    rows = db().execute("SELECT DISTINCT p.*, w.title, w.year, w.section " + frm +
+    rows = db().execute("SELECT DISTINCT p.*, w.title, w.year, w.section, w.library, w.author AS wauthor " + frm +
                         " ORDER BY " + order + " LIMIT ? OFFSET ?", params + [limit, offset]).fetchall()
     label = "%s %d%s" % (book, ch, (":%d" % v1 + ("-%d" % v2 if v2 != v1 else "")) if v1 else "")
     if not total:
@@ -537,30 +603,44 @@ def t_scripture(a):
 
 def t_about(a):
     m = dict(db().execute("SELECT key, value FROM meta").fetchall())
-    n = db().execute("SELECT count(*), sum(egw), sum(ref IS NOT NULL) FROM paras").fetchone()
     ns = db().execute("SELECT count(*) FROM scripture").fetchone()[0]
-    secs = db().execute("SELECT section, count(*), sum(n_paras) FROM works GROUP BY section").fetchall()
-    return ("EGW Research index (schema %s) built %s from %s.\n"
-            "%d paragraphs: %d with references, %d counted as Ellen White's own text; %d Bible citations.\n"
-            % (m.get("schema", "1"), m.get("built"), m.get("source"), n[0], n[2], n[1], ns) +
-            "\n".join("%s: %d works, %d paragraphs" % tuple(r) for r in secs) +
-            "\nSource: EGW Research 2008 (Ellen G. White Estate), Complete Published Writings. "
-            "Cite quotations by the {reference} shown with each paragraph.")
+    out = ["EGW Research index (schema %s) built %s from %s. %d Bible citations."
+           % (m.get("schema", "1"), m.get("built"), m.get("source"), ns)]
+    for lib in db().execute("SELECT DISTINCT library FROM works ORDER BY library='HIST', library='APL'"):
+        lib = lib[0]
+        n = db().execute("SELECT count(*), sum(p.main), sum(p.ref IS NOT NULL) FROM paras p JOIN works w "
+                         "ON w.id=p.work_id WHERE w.library=?", (lib,)).fetchone()
+        out.append("\n%s (library=%s): %d paragraphs, %d with references" % (LIB_NAMES.get(lib, lib), lib, n[0], n[2]))
+        for r in db().execute("SELECT section, count(*), sum(n_paras) FROM works WHERE library=? "
+                              "GROUP BY section ORDER BY 3 DESC", (lib,)):
+            out.append("  %s: %d works, %d paragraphs" % tuple(r))
+    return ("\n".join(out) + "\n\nSearches cover the Ellen White writings unless library is set." +
+            "\nSource: EGW Research 2008 CD-ROM (Ellen G. White Estate). Cite quotations by the "
+            "{reference} shown with each paragraph; Historical Reference Works have no printed "
+            "references, so they are cited by work code and paragraph number (e.g. {HRSC \u00b6808}).")
 
 
 STR, INT, BOOL = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
 WORKS = {"type": "array", "items": {"type": "string"},
          "description": "Limit to these work codes, e.g. [\"DA\",\"GC\",\"RH\"]."}
-SECTION = dict(STR, enum=["BOOKS", "PERIODICALS", "PAMPHLETS", "MANUSCRIPT RELEASES", "MISCELLANEOUS COLLECTIONS"])
-COMMON = {"works": WORKS, "section": SECTION,
+SECTION = dict(STR, description="Collection within a library: BOOKS, PERIODICALS, PAMPHLETS, MANUSCRIPT RELEASES, "
+                                 "MISCELLANEOUS COLLECTIONS (Ellen White); BOOKS, PERIODICALS, PAMPHLETS, LETTERS, "
+                                 "STUDY GUIDES, SERMONS (Pioneers); HISTORICAL WORKS.")
+LIBRARY = dict(STR, description="Which writings: EGW = Ellen G. White (default), APL = Words of the Adventist "
+                                "Pioneers, HIST = Historical Reference Works (D'Aubigne, Edersheim, Foxe, Luther, "
+                                "Wylie), or all. Several may be comma-separated, e.g. \"EGW,APL\". When works are "
+                                "given, the default is every library those works belong to.")
+COMMON = {"library": LIBRARY, "works": WORKS, "section": SECTION,
           "year_from": dict(INT, description="Periodical date year, else the work's publication year."),
           "year_to": INT,
           "include_editorial": dict(BOOL, description="Also search prefaces, forewords and compilers' notes (default false).")}
 
 TOOLS = [
     ("egw_search", t_search,
-     "Full-text search of Ellen G. White's Complete Published Writings (books, periodicals, pamphlets, "
-     "manuscript releases). Returns paragraphs with their exact {book page.paragraph} references.",
+     "Full-text search of Ellen G. White's Complete Published Writings (default) and, with library, the "
+     "Words of the Adventist Pioneers (J. White, Bates, Andrews, U. Smith, A. T. Jones, Waggoner, Miller, "
+     "Himes and others, with their periodicals) and Historical Reference Works. Returns paragraphs with "
+     "their exact {references}.",
      dict({"query": dict(STR, description="Words to find. Quote a phrase inside the query; add * for a prefix (sanctif*)."),
            "mode": dict(STR, enum=["all", "phrase", "any", "near", "fts"],
                         description="all words (default), exact phrase, any word, words near each other, or raw SQLite FTS5 syntax."),
@@ -570,14 +650,16 @@ TOOLS = [
            "limit": dict(INT, description="1-100, default 20."), "offset": INT}, **COMMON),
      ["query"]),
     ("egw_count", t_count,
-     "Count how often a word or phrase occurs, broken down by work, collection and optionally decade.",
+     "Count how often a word or phrase occurs, broken down by work, collection and optionally decade. "
+     "Set library to compare Ellen White with the pioneers.",
      dict({"query": STR, "mode": dict(STR, enum=["all", "phrase", "any", "near", "fts"]), "distance": INT,
            "by_decade": BOOL, "limit": dict(INT, description="Works to list (default 40).")}, **COMMON),
      ["query"]),
     ("egw_get", t_get,
      "Get the exact text of paragraphs by reference: 'DA 123.2', 'DA 123.2-4', 'DA 123' (whole page), "
      "'DA 123-125', 'DA 123.2-124.1', '1MR 45.3', 'RH, November 21, 1907 par. 3', 'ST Jan 2 1893' "
-     "(whole article). Separate several refs with ';'. Use this to verify a quotation.",
+     "(whole article). Pioneer references as printed, e.g. '1865 JNA, CRBJ 5.1' or 'CRBJ 5.1'; historical "
+     "works as 'HRSC ¶808'. Separate several refs with ';'. Use this to verify a quotation.",
      {"refs": dict(STR, description="One or more references separated by ';'.")}, ["refs"]),
     ("egw_context", t_context,
      "Show the paragraphs before and after a reference, to read a quotation in context.",
@@ -590,20 +672,22 @@ TOOLS = [
       "from_ref": STR, "start": dict(INT, description="Paragraph sequence number in the work."),
       "count": dict(INT, description="Paragraphs to return, max 80, default 25.")}, ["work"]),
     ("egw_list_works", t_list_works,
-     "List works (books, periodicals, pamphlets, manuscript releases) with their codes.",
-     {"section": SECTION, "query": dict(STR, description="Text in the title or code.")}, []),
+     "List works with their codes, by library: Ellen White's writings, the Adventist Pioneers (with "
+     "authors and years) and the Historical Reference Works. Search by title, code or author.",
+     {"library": dict(STR, description="EGW, APL, HIST or all (default all)."), "section": SECTION,
+      "query": dict(STR, description="Text in the title, code or author name.")}, []),
     ("egw_outline", t_outline,
      "List the chapters of a book, or the articles of a periodical, with the reference each starts at.",
      {"work": STR, "year": dict(INT, description="Periodicals: only articles from this year."),
       "contains": dict(STR, description="Only headings containing this text."),
       "limit": dict(INT, description="Default 150."), "offset": INT}, ["work"]),
     ("egw_scripture", t_scripture,
-     "Find paragraphs where Ellen White cites a Bible passage by chapter and verse, e.g. 'John 3:16', "
-     "'Rev 14:6-12', 'Daniel 8'.",
+     "Find paragraphs that cite a Bible passage by chapter and verse, e.g. 'John 3:16', 'Rev 14:6-12', "
+     "'Daniel 8'. Ellen White by default; set library for the pioneers or historical works.",
      dict({"reference": STR, "sort": dict(STR, enum=["books_first", "chronological"]),
            "full_text": dict(BOOL, description="Whole paragraphs (default true) or just references."),
            "limit": INT, "offset": INT}, **COMMON), ["reference"]),
-    ("egw_about", t_about, "Describe the local EGW index: source, build date and contents.", {}, []),
+    ("egw_about", t_about, "Describe the local index: libraries, build date and contents.", {}, []),
 ]
 TOOL_MAP = {t[0]: t[1] for t in TOOLS}
 
