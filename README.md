@@ -71,7 +71,9 @@ subheading · printed page (for works cited by paragraph number). For example:
 
 New to the connector? [docs/USER-GUIDE.md](docs/USER-GUIDE.md) shows how to
 search each library on its own and all of them together, with tested examples.
-Full parameters are in [docs/TOOLS.md](docs/TOOLS.md).
+[docs/QUICK-REFERENCE.md](docs/QUICK-REFERENCE.md) is a one-page summary of the
+tools, their options and the reference formats, with ways to use the connector
+alongside BibleWorks. Full parameters are in [docs/TOOLS.md](docs/TOOLS.md).
 
 ### Coverage (Comprehensive Research Edition 2008)
 
@@ -330,6 +332,7 @@ build_index.py                    export -> SQLite FTS5 index
 test_server.py                    end-to-end test suite (143 checks)
 claude_desktop_config.example.json
 docs/USER-GUIDE.md                how to search the libraries, with examples
+docs/QUICK-REFERENCE.md           one-page summary of tools, options and reference formats
 docs/TOOLS.md                     tool reference
 docs/HOW-IT-WORKS.md              parser rules, index schema, limitations
 data/README.md                    how to make the exports (the exports themselves are git-ignored)

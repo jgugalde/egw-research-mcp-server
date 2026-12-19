@@ -1,4 +1,4 @@
-# EGW Research user guide
+# EGW Research quick reference
 
 Dec 18, 2026 · @Jeffrey Ugalde
 
