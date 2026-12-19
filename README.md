@@ -347,16 +347,23 @@ The writings of Ellen G. White and the EGW Research 2008 CD-ROM are
 are © their publishers, as their title pages state. The *Words of the
 Adventist Pioneers* collection's form and format are © 1993–2008 Adventist
 Pioneer Library. The CD's Webster's 1828 dictionary is used by permission of
-christiantech.com. This
-repository contains only code. It
-includes no text, index or export from the CD-ROM, and none should be
-committed. Build the index from your own licensed copy for your personal
+christiantech.com. This repository contains only code. It includes no text,
+index or export from the CD-ROM, and none should be committed. Build the index from your own licensed copy for your personal
 research.
 
 As the CD's own guidance asks, acknowledge quotations by author and by book
 and page, or by periodical and date. That applies to the other authors' works
 too: give the author, title and page. The `{reference}` the tools return with
 each paragraph is that citation.
+
+The CD's license is for one user. It forbids distributing the software and
+using it to provide online or similar database services to other people. So
+keep your exports and `egw.sqlite` to yourself, and run the server only for
+your own use. Each person who wants the connector builds their own index
+from their own licensed copy.
+
+The MIT [License](LICENSE) covers the code in this repository only. The texts
+on the CD-ROM are not part of this project.
 
 This project is independent and is not affiliated with or endorsed by the
 Ellen G. White Estate.
