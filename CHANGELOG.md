@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New `docs/USER-GUIDE.md`: how to search Ellen White's writings, the
+  Adventist Pioneers and the Historical Reference Works on their own and
+  together, with examples tested against the live index and research recipes.
+
 ## 1.2.0 — 2026-12-18
 
 Two more libraries from the EGW Research 2008 CD (index schema 3; rebuild with

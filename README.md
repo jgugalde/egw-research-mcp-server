@@ -50,7 +50,9 @@ subheading. For example:
 {HRSC ¶808} — D'Aubigne, J.H. Merle · History of the Reformation ... · Book 3—The Indulgences and the Theses ...
 ```
 
-Full parameters and examples are in [docs/TOOLS.md](docs/TOOLS.md).
+New to the connector? [docs/USER-GUIDE.md](docs/USER-GUIDE.md) shows how to
+search each library on its own and all three together, with tested examples.
+Full parameters are in [docs/TOOLS.md](docs/TOOLS.md).
 
 ### Coverage (Comprehensive Research Edition 2008)
 
@@ -262,6 +264,7 @@ server.py                         MCP server (stdio, standard library only)
 build_index.py                    export -> SQLite FTS5 index
 test_server.py                    end-to-end test suite (110 checks)
 claude_desktop_config.example.json
+docs/USER-GUIDE.md                how to search the three libraries, with examples
 docs/TOOLS.md                     tool reference
 docs/HOW-IT-WORKS.md              parser rules, index schema, limitations
 data/README.md                    how to make the exports (the exports themselves are git-ignored)
