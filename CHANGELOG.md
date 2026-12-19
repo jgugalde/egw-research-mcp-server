@@ -1,10 +1,55 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-12-18
 
-- New `docs/USER-GUIDE.md`: how to search Ellen White's writings, the
-  Adventist Pioneers and the Historical Reference Works on their own and
-  together, with examples tested against the live index and research recipes.
+Eight more infobases from the EGW Research 2008 CD (index schema 4; rebuild
+with `python build_index.py`). All are optional.
+
+New libraries, searched with the existing tools:
+- **EGW Biography** (`data/egw-bio.txt`, library `BIO`): Arthur L. White's six
+  volumes, *Woman of Vision*, *Ellen G. White in Europe* and the *Life
+  Sketches* manuscript, 20,616 paragraphs with their `{1BIO 52.3}`
+  references. Six works the infobase shares with her writings are indexed
+  once, in `EGW`.
+- **Ellen G. White Reference Works** (`data/egw-ref.txt`, `REF`): 16 books,
+  21,404 paragraphs.
+- **White Estate Research Documents** (`data/egw-doc.txt`, `DOC`): 110
+  papers, 18,379 paragraphs.
+- **Stories about Ellen G. White** (`data/egw-stor.txt`, `STOR`): 8 books,
+  4,769 paragraphs.
+- These last three have no references. Works are found by their titles,
+  paragraphs are cited `{MOL ¶123}`, and each shows the printed page it
+  starts on. Each work's page-number convention (top or foot of the page) is
+  chosen by checking its table of contents.
+
+New index and reference tools:
+- `egw_topic`: the *Comprehensive Index to the Writings of Ellen G. White*
+  (Topical Index), 13,557 topics and 304,275 entries; look up a topic, narrow
+  it, or search inside all entries.
+- `egw_scripture` now begins with the White Estate's **Scripture Index**
+  (13,858 verse entries): every page where she comments on a passage. Turn it
+  off with `index: false`.
+- `egw_bibliography`: the *Bibliography of the Complete Published Ellen G.
+  White Writings* (652 entries).
+- `egw_define`: Noah Webster's 1828 *American Dictionary* (70,568 entries).
+
+Server:
+- `egw_get` reads index-style lists (`PP 317, 320-3; 3T 296`), short page
+  ranges (`DA 281-9` = pages 281–289), `3SM 339:1` and `LHU 47:k`, and
+  printed pages of the new works (`MOL 145`).
+- Library names and aliases for the new libraries; `egw_list_works` and
+  `egw_about` list them in a fixed order.
+- 12 tools; `test_server.py` has 143 checks.
+
+Build:
+- Faster: paragraph counts per work no longer scan the whole table, and the
+  index splitter uses a set of work codes instead of a large regular
+  expression. A full build of all eleven exports takes a minute or two.
+
+Docs:
+- New `docs/USER-GUIDE.md`: how to search every library on its own and all
+  of them together, with examples tested against the live index, research
+  recipes and tips.
 
 ## 1.2.0 — 2026-12-18
 

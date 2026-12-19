@@ -1,8 +1,8 @@
-# User guide: searching the three libraries
+# User guide: searching the libraries
 
 This guide shows how to research with the EGW Research connector in Claude.
-It covers each library on its own, then all three together. Every example
-here was run against the live index.
+It covers each library on its own, the indexes, and then all the libraries
+together. Every example here was run against the index.
 
 You don't need to type tool calls. Ask Claude in plain words and it picks the
 tool and settings. Each example below shows:
@@ -16,33 +16,44 @@ For every parameter, see [TOOLS.md](TOOLS.md).
 
 ---
 
-## 1. The three libraries
+## 1. The libraries
 
 | Library | Name to use | What it holds | How a paragraph is cited |
 |---|---|---|---|
 | Ellen G. White writings | `EGW` (the default) | 408 works: books, periodical articles, manuscript releases, pamphlets, compilations | `{DA 123.2}`, `{RH, March 25, 1890 par. 8}` |
-| Words of the Adventist Pioneers | `APL` (or say "pioneers") | 399 works by J. White, Bates, Andrews, U. Smith, Miller, Himes, Litch, Jones, Waggoner, Prescott and others, including the *Review and Herald*, *Signs of the Times*, *Present Truth* and *General Conference Bulletins* | `{1865 JNA, CRBJ 6.5}` = year, author code, work code, page.paragraph |
-| Historical Reference Works | `HIST` (or say "historical works") | 5 works (see section 4) | `{HRSC ¶3894}` = work code and paragraph number |
+| EGW Biography | `BIO` (or say "biography") | A. L. White's 6 volumes, *Woman of Vision*, *Ellen G. White in Europe*, the *Life Sketches* manuscript | `{3BIO 415.5}` |
+| Ellen G. White Reference Works | `REF` (or "reference works") | 16 books about her ministry: *Messenger of the Lord*, *Ellen G. White and Her Critics*, *A Prophet Among You* … | `{MOL ¶1133}`, shown with its printed page |
+| White Estate Research Documents | `DOC` (or "documents") | 110 papers: *101 Questions on the Sanctuary*, *The "Shut Door" Documents*, the 1907 Kellogg interview, tithe, 1888 … | `{SDD ¶229}`, with page |
+| Stories about Ellen G. White | `STOR` (or "stories") | 8 books: *Stories of My Grandmother*, *His Messenger*, *Angel Over Her Tent* … | `{SMG ¶40}`, with page |
+| Words of the Adventist Pioneers | `APL` (or "pioneers") | 399 works by J. White, Bates, Andrews, U. Smith, Miller, Himes, Litch, Jones, Waggoner, Prescott and others, including the *Review and Herald*, *Signs of the Times*, *Present Truth* and *General Conference Bulletins* | `{1865 JNA, CRBJ 6.5}` = year, author code, work code, page.paragraph |
+| Historical Reference Works | `HIST` (or "historical works") | 5 works (see section 4) | `{HRSC ¶3894}` = work code and paragraph number |
+
+Besides the libraries there are four **indexes and reference works**, each
+with a tool of its own (section 6): the Topical Index, the Scripture Index,
+the Bibliography and Webster's 1828 dictionary.
 
 **The one rule to remember:** if you don't name a library, Claude searches
-**Ellen White only**. To include the others, say so: "in the pioneers", "in the
-historical works", "in all three libraries".
+**Ellen White only**. To include the others, say so: "in the biography", "in
+the pioneers", "in the research documents", "in all the libraries".
 
 The one exception: if you name specific works, Claude searches the libraries
 those works belong to. "Compare GC with D'Aubigné" searches both.
 
-### The nine tools at a glance
+### The twelve tools at a glance
 
 | Tool | Use it to… |
 |---|---|
 | `egw_search` | Find paragraphs by words or phrases |
 | `egw_count` | See how often something occurs, by work, collection and decade |
-| `egw_scripture` | Find paragraphs that cite a Bible verse |
+| `egw_scripture` | Find where a Bible passage is discussed (with the Scripture Index) |
 | `egw_get` | Get the exact text of a reference, to quote it |
 | `egw_context` | Read the paragraphs around a reference |
 | `egw_read` | Read a chapter or article in order |
 | `egw_outline` | List the chapters of a book or the articles in a periodical |
 | `egw_list_works` | Find work codes, by title or author |
+| `egw_topic` | Look up a subject in the Topical Index |
+| `egw_bibliography` | Look up when and where one of her works was published |
+| `egw_define` | Look up a word in Webster's 1828 dictionary |
 | `egw_about` | Check what is in the index and when it was built |
 
 ---
@@ -109,16 +120,37 @@ Collections you can name: `BOOKS`, `PERIODICALS`, `PAMPHLETS`,
 > Releases*) carry the year they were **compiled**, not the year she wrote the
 > passage. For "what she wrote in 1890", periodicals are the reliable guide.
 
-### Bible verses she cites
+### Bible verses she comments on
 
-**Ask:** *Which of her paragraphs cite Revelation 14:6-12? Books first.*
+**Ask:** *Where does Ellen White comment on Daniel 8:14?*
 
 ```json
-egw_scripture {"reference": "Rev 14:6-12"}
+egw_scripture {"reference": "Daniel 8:14"}
 ```
 
+**Result:**
+```
+Scripture Index (Ellen G. White Estate, 4 vols.): where Ellen White comments on this passage, by page. …
+  Daniel (whole book): PM 313
+  Daniel 8 (whole chapter): PK 547
+  Daniel 8:13, 14: PK 554
+  Daniel 8:14: CW 29-30; Ev 222-3; EW 42-3, 54-6, … GC 324-9, 351-3, 398-400, … 1T 52, 58; 5T 575; …
+
+49 paragraphs cite Daniel 8:14 (showing 1-25).
+{CET 49.2} — Christian Experience and Teachings of Ellen G. White (1922) · AN ERROR IN RECKONING
+…
+```
+
+The answer has two parts:
+- **The Scripture Index**, the White Estate's four-volume index: every page
+  where she comments on the passage, even where she doesn't quote it. Ask
+  Claude to fetch any of those pages ("show me PK 554"). `GC 324-9` means
+  pages 324–329.
+- **The paragraphs that cite it** by chapter and verse in the text.
+
 The reference can be a verse (`John 3:16`), a range (`Rev 14:6-12`) or a whole
-chapter (`Daniel 8`). Add `"sort": "chronological"` for date order.
+chapter (`Daniel 8`). Add `"sort": "chronological"` for date order, or
+`"index": false` for the citing paragraphs only.
 
 ### Check a quotation and read it in context
 
@@ -313,14 +345,194 @@ paragraph.
 
 ---
 
-## 5. Searching all three libraries together
+## 5. Biography, reference works, research documents and stories
 
-Say "in all three libraries", "everywhere", or name the ones you want
-("Ellen White and the pioneers").
+These four libraries are about Ellen White: her life, her ministry, and
+questions people have raised about it. Name the library in your request.
+
+### The biography (`BIO`)
+
+**Ask:** *What does the biography say about Minneapolis 1888?*
+
+```json
+egw_search {"query": "Minneapolis 1888", "library": "BIO"}
+```
+
+**Result:**
+```
+26 paragraphs match "Minneapolis" AND "1888" (showing 1-20, sorted by relevance).
+1. {3BIO 415.5} — White, Arthur L. · Ellen G. White Volume 3 The Lonely Years 1876-1891 (1984) · A Personal and Frail Experience
+2. {WV 247.4} — White, Arthur L. · Ellen White: Woman of Vision · What Happened In Minneapolis
+…
+```
+
+The biography has printed references like her writings (`{3BIO 415.5}`), so
+`egw_get`, `egw_context` and `egw_read` work the same way. The volumes are
+`1BIO`–`6BIO`; *Woman of Vision* is `WV`, *Ellen G. White in Europe* `EGWE`.
+*Life Sketches* and *Christian Experience and Teachings* are in her writings
+(`LS`, `CET`), not here.
+
+### Reference works (`REF`)
+
+**Ask:** *Which reference works are there?*
+
+```json
+egw_list_works {"library": "REF"}
+```
+
+**Result:**
+```
+AGOL - A Gift of Light (1983) — Coon, Roger W.
+APAY - A Prophet Among You (1955) — Jemison, T. Housel
+EGWHC - Ellen G. White and Her Critics (1951) — Nichol, Francis D.
+MOL - Messenger of the Lord (1998) — Douglass, Herbert E.
+…
+```
+
+**Ask:** *What do the reference works say about Hazen Foss?*
+
+```json
+egw_search {"query": "Hazen Foss", "mode": "phrase", "library": "REF"}
+```
+
+### Research documents (`DOC`)
+
+**Ask:** *Search the White Estate documents for "shut door".*
+
+```json
+egw_search {"query": "shut door", "mode": "phrase", "library": "DOC"}
+```
+
+**Result:**
+```
+267 paragraphs match "shut door" …
+{SDD ¶229} — The "Shut Door" Documents · Chapter 43—December 16, 1849 · The Shut Door Explained · p. 30
+…
+```
+
+Find a document by title: *"Is there a document about the Kellogg
+interview?"* runs `egw_list_works {"library": "DOC", "query": "Kellogg"}`.
+
+### Stories (`STOR`)
+
+**Ask:** *Find stories about Ellen White and the train that was uncoupled.*
+
+```json
+egw_search {"query": "train uncoupled", "library": "STOR"}
+```
+
+### Citing these works
+
+The biography is cited by its printed references. The reference works,
+documents and stories have none, so each paragraph is numbered within its
+work (`{MOL ¶1133}`), and the location shows the **printed page** it starts
+on (`p. 145`). In a footnote, give the author, title and page. You can also
+fetch a whole printed page:
+
+```json
+egw_get {"refs": "MOL 145"}
+```
+
+The page comes from the page numbers in the text. At the start of a chapter
+it can be one page late, so check it against the book before you publish.
+
+---
+
+## 6. The indexes: topics, Scripture, bibliography, dictionary
+
+### Topical Index (`egw_topic`)
+
+The *Comprehensive Index to the Writings of Ellen G. White* lists, for each
+subject, every place she treats it.
+
+**Ask:** *Look up "Sabbath" in the Topical Index: the entries about it as a sign.*
+
+```json
+egw_topic {"topic": "Sabbath", "contains": "sign"}
+```
+
+**Result:**
+```
+# Sabbath — 16 entries containing 'sign' (showing 1-16)
+  19. God's sign (token)
+  significance of, how Jews had lost — DA 283
+  mark (sign) of Roman Church's authority is — Ev 234-5; GC 448; SR 383
+  19. God's sign (token) — TM 131-41
+  …
+```
+
+- Leave out `contains` to see the whole topic in order ("Sabbath" has 1,293
+  entries; ask Claude to page through them).
+- A partial name lists the topics that match: `"topic": "Sanct"`.
+- To find a phrase anywhere in the index, use `search`:
+  `egw_topic {"search": "latter rain", "mode": "phrase"}` returns
+  `Topic › entry — references` lines.
+- The references are to pages. Pass them to `egw_get` as written:
+  `egw_get {"refs": "Ev 234-5; GC 448"}`.
+
+### Scripture Index (in `egw_scripture`)
+
+Shown at the top of every `egw_scripture` answer that includes Ellen White's
+writings (section 2). It needs no separate request.
+
+### Bibliography (`egw_bibliography`)
+
+**Ask:** *When was Steps to Christ first published?*
+
+```json
+egw_bibliography {"query": "Steps to Christ"}
+```
+
+**Result:**
+```
+# BOOKS
+Steps to Christ.  1892. Mountain View, CA: Pacific Press Publishing Association, 1956. 134 pp.  [SC]
+
+# TITLES NOT INCLUDED
+Can We Know God?  From Steps to Christ.
+Happiness Digest.  See Steps to Christ.
+…
+```
+
+The year after the title is the first publication; the publisher and year
+after it are the edition on the CD. The last section lists books made from
+her books under other titles.
+
+### Webster's 1828 dictionary (`egw_define`)
+
+Many words have changed meaning since the 1800s. Webster's 1828 dictionary
+gives the meanings she and the pioneers knew.
+
+**Ask:** *What did "prevent" mean in 1828?*
+
+```json
+egw_define {"word": "prevent"}
+```
+
+**Result:**
+```
+PREVENT, v.t.
+[L. proevenio, supra.]
+1. To go before; to precede.
+I prevented the dawning of the morning, and cried. Psalm 119:147.
+…
+6. To hinder; to obstruct; …
+```
+
+Use `search` to find a word by its meaning: `egw_define {"search": "seventh day rest"}`.
+
+---
+
+## 7. Searching all the libraries together
+
+Say "in all the libraries", "everywhere", or name the ones you want
+("Ellen White and the biography").
 
 | Ask for | Setting |
 |---|---|
 | Everything | `"library": "all"` |
+| Ellen White and her biography | `"library": "EGW,BIO"` |
+| Everything about her (biography, reference works, documents, stories) | `"library": "BIO,REF,DOC,STOR"` |
 | Ellen White and the pioneers | `"library": "EGW,APL"` |
 | Ellen White and the historians | `"library": "EGW,HIST"` |
 | Pioneers and historians | `"library": "APL,HIST"` |
@@ -333,7 +545,7 @@ and work, so you can tell them apart.
 A count across libraries shows where a topic lives before you read anything.
 Each work is labelled with its library.
 
-**Ask:** *How often is "righteousness by faith" used in all three libraries, by decade?*
+**Ask:** *How often is "righteousness by faith" used in all the libraries, by decade?*
 
 ```json
 egw_count {"query": "righteousness by faith", "mode": "phrase", "library": "all", "by_decade": true}
@@ -375,10 +587,31 @@ Use `offset` to page on (`"offset": 50`), or ask Claude to "keep going".
 
 ### One verse across every library
 
-**Ask:** *Who cites Daniel 8:14, across all three libraries? Just the references.*
+**Ask:** *Who cites Daniel 8:14, across all the libraries? Just the references.*
 
 ```json
 egw_scripture {"reference": "Daniel 8:14", "library": "all", "full_text": false, "sort": "chronological"}
+```
+
+Because Ellen White's writings are included, the Scripture Index comes
+first.
+
+**Ask:** *Where does "Minneapolis" come up, across everything?*
+
+```json
+egw_count {"query": "Minneapolis", "library": "all"}
+```
+
+**Result:**
+```
+1135 matching paragraphs in 92 works for "Minneapolis".
+By collection: APL PERIODICALS 313, EGW MISCELLANEOUS COLLECTIONS 237, APL BOOKS 207, EGW MANUSCRIPT RELEASES 134, BIO BIOGRAPHY 91, DOC RESEARCH DOCUMENTS 69, REF REFERENCE WORKS 34, …
+  216  EGW:1888 - The Ellen G. White 1888 Materials (1987)
+  214  APL:GCB - General Conference Bulletin
+  139  APL:MMM - Manuscripts and Memories of Minneapolis …
+   55  BIO:3BIO - Ellen G. White Volume 3 The Lonely Years 1876-1891 (1984)
+   28  REF:MOL - Messenger of the Lord
+…
 ```
 
 ### Ellen White beside her historical sources
@@ -410,7 +643,7 @@ Then use `egw_context` on any pair to read them side by side.
 
 ---
 
-## 6. Research recipes
+## 8. Research recipes
 
 **Study a doctrine from the ground up**
 1. `egw_count` with `library: "all"` and `by_decade: true`: where and when the topic appears.
@@ -418,6 +651,19 @@ Then use `egw_context` on any pair to read them side by side.
 3. `egw_search` (Ellen White) on the same terms: her statements.
 4. `egw_scripture` on the key text with `library: "all"`: the Bible basis each used.
 5. `egw_get` on every quotation you'll use, then `egw_context` to be sure it isn't taken out of context.
+
+**Start a topic from the index**
+1. `egw_topic` with the subject: her own index of where she treats it.
+2. `egw_get` the pages of the entries that fit your question.
+3. `egw_search` for the same subject, to catch what the index groups
+   differently.
+
+**Understand a statement in its setting**
+1. `egw_get` the statement and note its date.
+2. `egw_search` the biography (`BIO`) for that year and place, for what was
+   happening at the time.
+3. `egw_search` the research documents (`DOC`) for a paper on the question.
+4. `egw_define` any word whose meaning may have shifted since.
 
 **Prepare a sermon quotation**
 1. Search Ellen White in `phrase` mode for the line you remember.
@@ -443,10 +689,10 @@ Then use `egw_context` on any pair to read them side by side.
 
 ---
 
-## 7. Tips and pitfalls
+## 9. Tips and pitfalls
 
-- **Default is Ellen White only.** If a pioneer or historian you expected is
-  missing, check that the library was named.
+- **Default is Ellen White only.** If a biography, document, pioneer or
+  historian you expected is missing, check that the library was named.
 - **Editorial matter is left out.** Prefaces, forewords and compilers' notes
   are skipped unless you ask to "include editorial matter"
   (`include_editorial: true`).
@@ -454,7 +700,9 @@ Then use `egw_context` on any pair to read them side by side.
   bulletins) are in both Ellen White's writings and the pioneers'. Add
   `library` to pick one.
 - **Undated items come last** in date order. Some pioneer pamphlets are dated
-  `ND` (no date).
+  `ND` (no date), and most research documents have no year.
+- **Years of the reference works and stories** are the copyright year of the
+  edition on the CD (2000 for the stories), not the first edition's.
 - **Accents and case are ignored.** `D'Aubigne` finds `D'Aubigné`. `God's` and
   `self-denial` are matched as written.
 - **Snippets or whole paragraphs.** Search returns snippets; ask for "full

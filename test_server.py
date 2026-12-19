@@ -60,7 +60,7 @@ def count_paras(text):
 
 
 def total(text):
-    m = re.match(r"(\d+) (?:paragraphs|matching)", text)
+    m = re.search(r"^(\d+) (?:paragraphs|matching)", text, re.M)
     return int(m.group(1)) if m else -1
 
 
@@ -72,7 +72,7 @@ check("initialize echoes a supported older protocol", r["result"]["protocolVersi
 raw(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}))  # no reply expected
 r = rpc("tools/list")
 names = [t["name"] for t in r["result"]["tools"]]
-check("tools/list returns 9 tools", len(names) == 9, str(names))
+check("tools/list returns 12 tools", len(names) == 12, str(names))
 check("every tool has an object inputSchema", all(t["inputSchema"]["type"] == "object" for t in r["result"]["tools"]))
 check("ping", rpc("ping").get("result") == {})
 check("unknown method -> -32601", rpc("foo/bar").get("error", {}).get("code") == -32601)
@@ -90,7 +90,10 @@ check("non-object arguments tolerated", "result" in r, json.dumps(r))
 
 # ---------------------------------------------------------------- egw_about
 t, err, _ = call("egw_about", {})
-check("about reports schema 3 and all three libraries", "schema 3" in t and "library=APL" in t and "library=HIST" in t, t)
+check("about reports schema 4 and all seven libraries", "schema 4" in t and all(
+    "library=%s" % l in t for l in ("EGW", "BIO", "REF", "DOC", "STOR", "APL", "HIST")), t)
+check("about reports the index infobases", "Topical Index topics" in t and "Scripture Index entries" in t
+      and "Bibliography entries" in t and "Webster" in t, t)
 
 # ---------------------------------------------------------------- egw_get
 t, err, _ = call("egw_get", {"refs": "DA 123.2"})
@@ -245,6 +248,76 @@ t, err, _ = call("egw_scripture", {"reference": "Daniel 8:14", "works": ["GC"], 
 check("scripture works filter", total(t) > 0 and "{GC " in t, t)
 t, err, _ = call("egw_scripture", {"reference": "Obadiah 1:99"})
 check("scripture with no citations", "No paragraphs cite" in t, t)
+
+# ---------------------------------------------------------------- biography, reference works, documents, stories
+t, err, _ = call("egw_list_works", {"library": "BIO"})
+check("biography works listed, duplicates of her writings left out",
+      "1BIO - " in t and "6BIO - " in t and "WV - " in t and "EGWE - " in t and "\n1T - " not in t and "\nLS - " not in t, t)
+t, err, _ = call("egw_get", {"refs": "1BIO 52.3"})
+check("get a biography paragraph, credited to A. L. White", t.startswith("{1BIO 52.3}") and "White, Arthur L." in t, t[:200])
+t, err, _ = call("egw_search", {"query": "Elmshaven", "library": "biography", "limit": 5})
+check("search the biography (alias)", total(t) > 0 and "BIO " in t, t[:300])
+t, err, _ = call("egw_search", {"query": "Elmshaven sanitarium", "limit": 50})
+check("default search leaves the biography out", "{1BIO" not in t and "{5BIO" not in t and "{WV " not in t, t[:300])
+t, err, _ = call("egw_count", {"query": "Elmshaven", "library": "EGW,BIO"})
+check("count labels EGW and BIO works", "BIO:" in t and "EGW:" in t, t[:400])
+t, err, _ = call("egw_list_works", {"library": "REF"})
+check("reference works listed", t.startswith("16 works") and "MOL - Messenger of the Lord" in t, t[:300])
+t, err, _ = call("egw_get", {"refs": "MOL \u00b61"})
+check("get a reference-work paragraph by number", t.startswith("{MOL \u00b61}") and "Douglass" in t, t[:200])
+t, err, _ = call("egw_get", {"refs": "AGOL 22"})
+check("get a reference-work page", "{AGOL \u00b6" in t and "p. 22" in t and "p. 23" not in t, t[:300])
+t, err, _ = call("egw_outline", {"work": "AGOL"})
+check("outline of a reference work", "Chapter 2" in t and "Chapter 6" in t, t[:400])
+t, err, _ = call("egw_context", {"ref": "MOL \u00b6500", "before": 1, "after": 1})
+check("context in a reference work", t.count("{MOL \u00b6") == 3 and "\u25b6 {MOL \u00b6500}" in t, t[:300])
+t, err, _ = call("egw_search", {"query": "Kellogg", "library": "documents", "limit": 5})
+check("search the research documents (alias)", total(t) > 0 and "\u00b6" in t, t[:300])
+t, err, _ = call("egw_list_works", {"library": "DOC", "query": "Kellogg"})
+check("find a research document by title", "The 1907 Interview with John Harvey Kellogg" in t, t)
+t, err, _ = call("egw_list_works", {"library": "stories"})
+check("stories listed", t.startswith("8 works") and "Stories of My Grandmother" in t, t[:300])
+t, err, _ = call("egw_search", {"query": "xyz", "library": "nonsense"})
+check("unknown library names the new ones", err and "BIO" in t and "STOR" in t, t)
+
+# ---------------------------------------------------------------- Topical Index, Scripture Index, Bibliography, Webster
+t, err, _ = call("egw_topic", {"topic": "Sabbath", "limit": 40})
+check("topic lookup", t.startswith("# Sabbath") and "Origin of" in t and "PP " in t, t[:300])
+t, err, _ = call("egw_topic", {"topic": "Sabbath", "contains": "change"})
+check("topic narrowed by contains", "containing 'change'" in t and "Change of" in t, t[:300])
+t, err, _ = call("egw_topic", {"search": "God's sign"})
+check("search inside index entries", "Sabbath \u203a" in t, t[:400])
+t, err, _ = call("egw_topic", {"topic": "Sanctuar"})
+check("partial topic name", "Sanctuary" in t, t[:300])
+t, err, _ = call("egw_topic", {"topic": "Zzqx"})
+check("unknown topic", "No topic" in t, t)
+t, err, _ = call("egw_topic", {})
+check("topic needs topic or search", err, t)
+t, err, _ = call("egw_get", {"refs": "PP 317, 320-3"})
+check("get an index-style reference list", "{PP 317." in t and "{PP 320." in t and "{PP 323." in t, t[:200])
+t, err, _ = call("egw_get", {"refs": "DA 281-9"})
+check("short page range 281-9 means 281-289", "{DA 281." in t and "{DA 289." in t and "{DA 290." not in t, t[:100])
+t, err, _ = call("egw_get", {"refs": "3SM 339:1; LHU 47:k"})
+check("index page:paragraph and :k forms", "{3SM 339.1}" in t and "{LHU 47." in t, t[:200])
+t, err, _ = call("egw_scripture", {"reference": "Daniel 8:14", "limit": 3})
+check("scripture lists the Scripture Index first", t.startswith("Scripture Index") and "GC 324-9" in t
+      and total(t) > 0, t[:400])
+t, err, _ = call("egw_scripture", {"reference": "Daniel 8:14", "limit": 3, "index": False})
+check("scripture without the index", not t.startswith("Scripture Index") and total(t) > 0, t[:200])
+t, err, _ = call("egw_scripture", {"reference": "Daniel 8:14", "limit": 3, "library": "APL"})
+check("pioneer scripture search has no EGW index", "Scripture Index" not in t, t[:200])
+t, err, _ = call("egw_bibliography", {"query": "DA"})
+check("bibliography by code", "The Desire of Ages.  1898." in t and "[DA]" in t, t[:300])
+t, err, _ = call("egw_bibliography", {"query": "Appeal", "section": "PAMPHLETS"})
+check("bibliography by title and section", "# PAMPHLETS" in t and "[PH001]" in t, t[:300])
+t, err, _ = call("egw_define", {"word": "conversation"})
+check("Webster definition", t.startswith("CONVERSATION, n.") and "General course of manners" in t, t[:200])
+t, err, _ = call("egw_define", {"word": "Prevent"})
+check("Webster: every part of speech", "PREVENT, v.t." in t and "PREVENT, v.i." in t and "To go before" in t, t[:300])
+t, err, _ = call("egw_define", {"search": "seventh day rest"})
+check("search inside definitions", "SABBATH" in t, t[:300])
+t, err, _ = call("egw_define", {"word": "qzxv"})
+check("word not in Webster", "not in Webster" in t, t)
 
 # ---------------------------------------------------------------- pioneers and historical works
 t, err, _ = call("egw_get", {"refs": "1865 JNA, CRBJ 5.1"})

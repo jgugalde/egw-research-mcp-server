@@ -5,17 +5,25 @@ Put your EGW Research 2008 exports here under these names:
 | File | Infobase (main-menu button) | Required? |
 |---|---|---|
 | `egw-comp.txt` | The Published Ellen G. White Writings (*EGW Writings*) | yes |
+| `egw-bio.txt` | EGW Biography (*EGW Biography*) | optional |
+| `egw-ref.txt` | Ellen G. White Reference Works (*Ellen G. White Reference Works*) | optional |
+| `egw-doc.txt` | White Estate Research Documents (*Ellen G. White Estate Research Documents*) | optional |
+| `egw-stor.txt` | Stories about Ellen G. White (*Ellen White Stories*) | optional |
 | `apl-wap.txt` | Words of the Adventist Pioneers | optional |
 | `apl-hist.txt` | Historical Reference Works (*Historical Works*) | optional |
+| `egw-index.txt` | EGW Topical Index (*EGW Topical Index*) | optional |
+| `egw-scrip.txt` | EGW Scripture Index (*EGW Scripture Index*) | optional |
+| `egw-bib.txt` | EGW Bibliography (*EGW Bibliography*) | optional |
+| `nwad.txt` | Webster's 1828 Dictionary (*Noah Webster's 1828 Dictionary*) | optional |
 
 Everything in this folder except this README is git-ignored. The texts are
-copyright the Ellen G. White Estate and the Adventist Pioneer Library, and
-must not be committed.
+copyright the Ellen G. White Estate, their publishers and the Adventist
+Pioneer Library, and must not be committed.
 
 ## Making an export
 
 You need EGW Research 2008 installed from your CD-ROM. Each export takes a few
-minutes. The steps below are for the Ellen White writings. The other two work
+minutes. The steps below are for the Ellen White writings. The others work
 the same way; see [The optional libraries](#the-optional-libraries).
 
 1. **Start EGW Research 2008.** It opens Folio Views on the main menu of the
@@ -58,19 +66,36 @@ the export range was still *Current View*: export again with
 
 ## The optional libraries
 
-On the main menu, click **Words of the Adventist Pioneers** or **Historical
-Works**. The title bar changes to *Words of the Adventist Pioneers* (about
-`803,279` records) or *Historical Reference Works* (about `29,936` records).
-Then repeat steps 2–4 with these file names:
+Every infobase has a button on the main menu (the menu is the same in each
+infobase, so you can go from one to the next). Click the button, check the
+title bar and the record count in the status bar, then repeat steps 2–4 with
+the file name below. The Export dialog remembers the last folder, but set
+**Export range** to **Entire Infobase** every time.
 
-| Infobase | File name | Size (Comprehensive Research Edition) | Export time |
-|---|---|---|---|
-| Words of the Adventist Pioneers | `…\data\apl-wap.txt` | about 281 MB, 1.15 million lines | about 2 minutes |
-| Historical Reference Works | `…\data\apl-hist.txt` | about 21 MB | a few seconds |
+| Main-menu button | Title bar | Records | File name | Size (Comprehensive Research Edition) |
+|---|---|---:|---|---|
+| EGW Biography | Ellen G. White Biography Infobase | 42,674 | `…\data\egw-bio.txt` | about 10 MB |
+| Ellen G. White Reference Works | Ellen White Reference Works | 30,763 | `…\data\egw-ref.txt` | about 9 MB |
+| Ellen G. White Estate Research Documents | Ellen G. White Estate Research Documents | 33,305 | `…\data\egw-doc.txt` | about 7 MB |
+| Ellen White Stories | Stories about Ellen G. White | 5,727 | `…\data\egw-stor.txt` | about 1.6 MB |
+| Words of the Adventist Pioneers | Words of the Adventist Pioneers | 803,279 | `…\data\apl-wap.txt` | about 281 MB, 1.15 million lines (about 2 minutes) |
+| Historical Works | Historical Reference Works | 29,936 | `…\data\apl-hist.txt` | about 21 MB |
+| EGW Topical Index | Ellen G. White Topical Index | 321,964 | `…\data\egw-index.txt` | about 14 MB (about half a minute) |
+| EGW Scripture Index | Scripture Index Vol. 1-4 | 16,224 | `…\data\egw-scrip.txt` | about 0.65 MB |
+| EGW Bibliography | Ellen G. White Bibliography | 674 | `…\data\egw-bib.txt` | about 53 KB |
+| Noah Webster's 1828 Dictionary | Webster's 1828 Dictionary | 149,912 | `…\data\nwad.txt` | about 12.5 MB (about half a minute) |
 
-The pioneers' file begins with `Words of the Adventist Pioneers Menu`, and the
-historical file with `Historical Reference Works Menu`. While Folio is writing
-a file, other programs can't open it. Wait for the export dialog to close.
+Each file begins with the infobase's menu line, such as `EGW Biography Menu`
+or `Webster's 1828 Dictionary Menu`. While Folio is writing a file, other
+programs can't open it. Wait for the export dialog to close.
+
+Two things to know:
+- The **Scripture Index** may open at a Bible book rather than at its menu.
+  That's fine: with *Entire Infobase* the whole index is exported.
+- The **Reference Works**, **Research Documents** and **Stories** are matched
+  to their works by title. The titles are built into `build_index.py`, so an
+  edition with different works in these infobases will stop with
+  "title not found" and needs those lists updated.
 
 ## Next
 

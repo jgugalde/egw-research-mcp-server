@@ -18,7 +18,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("EGW_DB", os.path.join(HERE, "egw.sqlite"))
-SERVER_INFO = {"name": "egw-research", "version": "1.2.0"}
+SERVER_INFO = {"name": "egw-research", "version": "1.3.0"}
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 MAX_OUT = 60000          # characters per tool result
 
@@ -88,11 +88,20 @@ MONTHS = "January February March April May June July August September October No
 MON_ABBR = {m[:3].lower(): i for i, m in enumerate(MONTHS, 1)}
 
 
-LIB_NAMES = {"EGW": "Ellen G. White writings", "APL": "Words of the Adventist Pioneers",
+LIB_NAMES = {"EGW": "Ellen G. White writings", "BIO": "Ellen G. White Biography",
+             "REF": "Ellen G. White Reference Works", "DOC": "White Estate Research Documents",
+             "STOR": "Stories about Ellen G. White", "APL": "Words of the Adventist Pioneers",
              "HIST": "Historical Reference Works"}
-LIB_ALIASES = {"egw": "EGW", "white": "EGW", "ellen white": "EGW", "apl": "APL", "pioneer": "APL",
-               "pioneers": "APL", "adventist pioneers": "APL", "hist": "HIST", "historical": "HIST",
-               "history": "HIST", "historical works": "HIST"}
+LIB_ORDER = ["EGW", "BIO", "REF", "DOC", "STOR", "APL", "HIST"]
+LIB_SORT = "CASE %s " % " ".join("WHEN '%s' THEN %d" % (l, i) for i, l in enumerate(LIB_ORDER)) + "ELSE 9 END"
+LIB_ALIASES = {"egw": "EGW", "white": "EGW", "ellen white": "EGW", "writings": "EGW",
+               "bio": "BIO", "biography": "BIO", "biographies": "BIO",
+               "ref": "REF", "reference": "REF", "references": "REF", "reference works": "REF",
+               "doc": "DOC", "docs": "DOC", "documents": "DOC", "research documents": "DOC",
+               "stor": "STOR", "stories": "STOR", "story": "STOR", "children's stories": "STOR",
+               "apl": "APL", "pioneer": "APL", "pioneers": "APL", "adventist pioneers": "APL",
+               "hist": "HIST", "historical": "HIST", "history": "HIST", "historical works": "HIST"}
+PAGED = {"REF", "DOC", "STOR"}     # cited by paragraph number, with the printed page shown
 
 
 def author_of(r):
@@ -114,6 +123,8 @@ def place(r):
         parts.append(r["heading"])
     if r["subheading"]:
         parts.append(r["subheading"])
+    if "library" in r.keys() and r["library"] in PAGED and r["page"]:
+        parts.append("p. %d" % r["page"])
     return " · ".join(parts)
 
 
@@ -210,7 +221,9 @@ def libraries(a, works_given):
             return None
         lib = LIB_ALIASES.get(x.lower()) or (x.upper() if x.upper() in LIB_NAMES else None)
         if not lib:
-            raise ValueError("Unknown library %r. Use EGW, APL (Adventist Pioneers), HIST (historical works) or all." % x)
+            raise ValueError("Unknown library %r. Use EGW (her writings), BIO (biography), REF (reference works), "
+                             "DOC (research documents), STOR (stories), APL (Adventist Pioneers), HIST "
+                             "(historical works), or all." % x)
         out.append(lib)
     return out or ["EGW"]
 
@@ -279,12 +292,15 @@ def ref_where(ref):
         code, pg1, pa1, pg2, pa2 = m.groups()
         return ("p.ref_code=? AND (p.page*10000+p.para) BETWEEN ? AND ?",
                 [code, int(pg1) * 10000 + int(pa1), int(pg2) * 10000 + int(pa2)], "book")
+    s = re.sub(r":[k0]$", "", s)          # index forms 'LHU 47:k' (key passage) and 'PM 193:0'
     # Book: "DA 123.2", "DA 123.2-5", "DA 123", "DA 123-125", "1MR 45.3", "GC88 a.1", "DA 123:2"
     m = re.match(r"^(.+?) (?:p\.? ?)?([0-9A-Za-z]{1,6})(?:[.:](\d+)(?: ?- ?(\d+))?)?(?: ?- ?(\d+))?$", s)
     if m:
         code, page, p1, p2, page2 = m.groups()
         code = code.strip().rstrip(",")
         if page.isdigit():
+            if page2 and not p1 and int(page2) < int(page):       # 'DA 281-9' means 281-289
+                page2 = page[:len(page) - len(page2)] + page2
             if p1:
                 return ("p.ref_code=? AND p.page=? AND p.para BETWEEN ? AND ?",
                         [code, int(page), int(p1), int(p2 or p1)], "book")
@@ -297,6 +313,28 @@ def ref_where(ref):
         return where, params, "book"
     raise ValueError("Could not read reference %r. Examples: 'DA 123.2', 'DA 123', 'GC 588.1-3', "
                      "'DA 123.2-124.1', 'RH, November 21, 1907 par. 3', 'ST Jan 2 1893'." % ref)
+
+
+def expand_refs(text):
+    """'PP 317, 320-3; 3T 296, 299-300; PM 193:0; 323:3' -> ['PP 317', 'PP 320-3', '3T 296', ...].
+    Index entries carry the work code once; the pages after it belong to the same work."""
+    out, code = [], None
+    for part in REF_SPLIT.split(text):
+        part = part.strip().strip(".")
+        if not part:
+            continue
+        if code and re.match(r"^\d[\dk\-\u2013:.]*(?:,\s*\d[\dk\-\u2013:.]*)*$", part):   # pages only
+            part = code + " " + part
+        m = re.match(r"^(.+?) (\d[\dk\-\u2013:.]*(?:,\s*\d[\dk\-\u2013:.]*)+)$", part)
+        if m and not re.search(r"[A-Za-z]{3,9}\.? \d{1,2},? \d{4}", part):   # not a periodical date
+            code = m.group(1)
+            out += ["%s %s" % (code, x.strip()) for x in m.group(2).split(",") if x.strip()]
+            continue
+        cm = re.match(r"^(.+?) [\dA-Za-z]{1,6}(?:[.:]|$|\s*-)", part)
+        if cm and not re.search(r"\d{4}", cm.group(1)):
+            code = cm.group(1)
+        out.append(part)
+    return out
 
 
 def lookup(ref, limit=300):
@@ -390,7 +428,7 @@ def t_get(a):
     refs = a.get("refs") or a.get("ref") or ""
     if isinstance(refs, list):
         refs = ";".join(str(x) for x in refs)
-    refs = [x for x in REF_SPLIT.split(refs) if x.strip()]
+    refs = expand_refs(refs)
     if not refs:
         raise ValueError("Give at least one reference, e.g. 'DA 123.2'.")
     out = []
@@ -483,7 +521,7 @@ def t_list_works(a):
         where.append("(title LIKE ? OR code LIKE ? OR author LIKE ?)")
         params += ["%" + a["query"] + "%"] * 3
     rows = db().execute("SELECT * FROM works" + (" WHERE " + " AND ".join(where) if where else "")
-                        + " ORDER BY library='HIST', library='APL', "
+                        + " ORDER BY " + LIB_SORT.replace("CASE", "CASE library", 1) + ", "
                         "(SELECT min(id) FROM works w2 WHERE w2.library=works.library AND w2.section=works.section), id",
                         params).fetchall()
     if not rows:
@@ -494,7 +532,7 @@ def t_list_works(a):
             sec = (r["library"], r["section"])
             out.append("\n# %s — %s" % (LIB_NAMES.get(r["library"], r["library"]), r["section"]))
         by = (" — %s" % r["author"]) if r["author"] and r["library"] != "EGW" else ""
-        yr = (" (%s)" % r["year"]) if r["year"] and r["library"] != "EGW" else ""
+        yr = (" (%s)" % r["year"]) if r["year"] and r["library"] != "EGW" and str(r["year"]) not in r["title"] else ""
         out.append("%s - %s%s%s  [%d paragraphs]" % (r["code"], r["title"], yr, by, r["n_paras"]))
     return clip("\n".join(out))
 
@@ -571,10 +609,43 @@ def parse_bible(ref):
     return book, ch, v1, v2
 
 
+def has_table(name):
+    return db().execute("SELECT 1 FROM sqlite_master WHERE name=?", (name,)).fetchone() is not None
+
+
+def scripture_index(book, ch, v1, v2):
+    """Entries of the White Estate's Scripture Index for a passage (verse ranges that overlap it,
+    whole-chapter entries, and whole-book entries)."""
+    if not has_table("sindex"):
+        return []
+    if v1 is None:
+        sql = "SELECT * FROM sindex WHERE book=? AND (chapter=? OR chapter=0) ORDER BY chapter=0 DESC, id"
+        return db().execute(sql, (book, ch)).fetchall()
+    sql = ("SELECT * FROM sindex WHERE book=? AND ((chapter=? AND v1<=? AND v2>=?) OR chapter=0) "
+           "ORDER BY chapter=0 DESC, (v2-v1)=999 DESC, id")
+    return db().execute(sql, (book, ch, v2, v1)).fetchall()
+
+
 def t_scripture(a):
     book, ch, v1, v2 = parse_bible(a.get("reference"))
     limit = arg_int(a, "limit", 25, 1, 100)
     offset = arg_int(a, "offset", 0, 0)
+    libs = libraries(a, bool(a.get("works")))
+    head = []
+    if arg_bool(a, "index", True) and offset == 0 and (libs is None or "EGW" in libs):
+        ix = scripture_index(book, ch, v1, v2)
+        if ix:
+            head.append("Scripture Index (Ellen G. White Estate, 4 vols.): where Ellen White comments on "
+                        "this passage, by page. ':k' marks a key passage. Fetch any of these with egw_get.")
+            for r in ix:
+                if not r["chapter"]:
+                    label = "%s (whole book)" % r["book"]
+                elif r["v2"] - r["v1"] >= 999:
+                    label = "%s %d (whole chapter)" % (r["book"], r["chapter"])
+                else:
+                    label = r["label"]
+                head.append("  %s%s: %s" % (label, " [%s]" % r["note"] if r["note"] else "", r["refs"]))
+            head.append("")
     where, params = ["s.book=?", "s.chapter=?"], [book, ch]
     if v1 is not None:
         where.append("s.v1<=? AND s.v2>=?")
@@ -588,8 +659,8 @@ def t_scripture(a):
                         " ORDER BY " + order + " LIMIT ? OFFSET ?", params + [limit, offset]).fetchall()
     label = "%s %d%s" % (book, ch, (":%d" % v1 + ("-%d" % v2 if v2 != v1 else "")) if v1 else "")
     if not total:
-        return "No paragraphs cite %s with a chapter:verse reference." % label
-    out = ["%d paragraphs cite %s (showing %d-%d)." % (total, label, offset + 1, offset + len(rows))]
+        return clip("\n".join(head + ["No paragraphs cite %s with a chapter:verse reference." % label]))
+    out = head + ["%d paragraphs cite %s (showing %d-%d)." % (total, label, offset + 1, offset + len(rows))]
     if arg_bool(a, "full_text", True):
         out += [fmt_para(r) for r in rows]
         sep = "\n\n"
@@ -601,12 +672,132 @@ def t_scripture(a):
     return clip(sep.join(out))
 
 
+def t_topic(a):
+    """The Comprehensive Index to the Writings of Ellen G. White (Topical Index)."""
+    if not has_table("topics"):
+        raise ValueError("This index has no Topical Index. Export it and rebuild (see data/README.md).")
+    limit = arg_int(a, "limit", 120, 1, 500)
+    offset = arg_int(a, "offset", 0, 0)
+    topic = (a.get("topic") or "").strip()
+    search = (a.get("search") or "").strip()
+    contains = (a.get("contains") or "").strip()
+    if not topic and not search:
+        raise ValueError("Give a topic (e.g. 'Sabbath') or search words found in the index entries.")
+    if search and not topic:
+        q = fts_query(search, a.get("mode") or "all")
+        total = db().execute("SELECT count(*) FROM topic_fts WHERE topic_fts MATCH ?", (q,)).fetchone()[0]
+        rows = db().execute("SELECT t.name, l.entry, l.refs, l.supplement FROM topic_fts f "
+                            "JOIN topic_lines l ON l.id=f.rowid JOIN topics t ON t.id=l.topic_id "
+                            "WHERE topic_fts MATCH ? ORDER BY t.name COLLATE NOCASE, l.id LIMIT ? OFFSET ?",
+                            (q, limit, offset)).fetchall()
+        if not total:
+            return "No index entries contain %r." % search
+        out = ["%d index entries contain %r (showing %d-%d). Format: Topic › entry — references."
+               % (total, search, offset + 1, offset + len(rows))]
+        out += ["%s › %s%s — %s" % (r[0], r[1], " [Supplement]" if r[3] else "", r[2] or "(see entries below it)")
+                for r in rows]
+        if total > offset + len(rows):
+            out.append("More: offset=%d" % (offset + len(rows)))
+        return clip("\n".join(out))
+    tops = db().execute("SELECT * FROM topics WHERE name=? COLLATE NOCASE ORDER BY id", (topic,)).fetchall()
+    if not tops:
+        tops = db().execute("SELECT * FROM topics WHERE name LIKE ? ORDER BY name COLLATE NOCASE, id LIMIT 60",
+                            (topic + "%",)).fetchall()
+        if not tops:
+            tops = db().execute("SELECT * FROM topics WHERE name LIKE ? ORDER BY name COLLATE NOCASE LIMIT 60",
+                                ("%" + topic + "%",)).fetchall()
+        if not tops:
+            return ("No topic %r. Try a shorter word, or search=... to find it inside entries." % topic)
+        if len(tops) > 1 and not any(t["name"].lower() == topic.lower() for t in tops):
+            names = sorted({t["name"] for t in tops}, key=str.lower)
+            return ("%d topics start with or contain %r; ask for one of them:\n" % (len(names), topic) +
+                    "\n".join("  %s" % n for n in names))
+    out = []
+    for t in tops:
+        where, params = "topic_id=?", [t["id"]]
+        if contains:
+            where += " AND entry LIKE ?"
+            params.append("%" + contains + "%")
+        n = db().execute("SELECT count(*) FROM topic_lines WHERE " + where, params).fetchone()[0]
+        rows = db().execute("SELECT * FROM topic_lines WHERE " + where + " ORDER BY seq LIMIT ? OFFSET ?",
+                            params + [limit, offset]).fetchall()
+        out.append("# %s — %d entries%s (showing %d-%d)" % (t["name"], n, " containing %r" % contains if contains
+                                                            else "", offset + 1 if rows else 0, offset + len(rows)))
+        supp = False
+        for r in rows:
+            if r["supplement"] and not supp:
+                out.append("  Supplement (later compilations, cited page:paragraph):")
+                supp = True
+            out.append("  %s%s" % (r["entry"], " — " + r["refs"] if r["refs"] else ""))
+        if n > offset + len(rows):
+            out.append("  More: offset=%d" % (offset + len(rows)))
+    out.append("\nReferences are to pages (e.g. 'DA 281-9' = pages 281-289; '3SM 339:1' = page 339, "
+               "paragraph 1). Pass them to egw_get as written.")
+    return clip("\n".join(out))
+
+
+def t_bibliography(a):
+    if not has_table("biblio"):
+        raise ValueError("This index has no Bibliography. Export it and rebuild (see data/README.md).")
+    q = (a.get("query") or "").strip()
+    where, params = [], []
+    if q:
+        where.append("(code=? OR title LIKE ? OR details LIKE ?)")
+        params += [q, "%" + q + "%", "%" + q + "%"]
+    if a.get("section"):
+        where.append("section LIKE ?")
+        params.append(a["section"] + "%")
+    rows = db().execute("SELECT * FROM biblio" + (" WHERE " + " AND ".join(where) if where else "") +
+                        " ORDER BY code=? DESC, id LIMIT 200", params + [q]).fetchall()
+    if not rows:
+        return "No bibliography entries match %r." % q
+    out = ["%d entries (Bibliography of the Complete Published Ellen G. White Writings). "
+           "Books and pamphlets: title, year first published, publisher and edition, pages, [code]." % len(rows)]
+    sec = None
+    for r in rows:
+        if r["section"] != sec:
+            sec = r["section"]
+            out.append("\n# %s" % sec)
+        title = r["title"] if r["title"][-1:] in "?!" else r["title"] + "."
+        out.append("%s  %s%s" % (title, r["details"], "  [%s]" % r["code"] if r["code"] else ""))
+    return clip("\n".join(out))
+
+
+def t_define(a):
+    if not has_table("webster"):
+        raise ValueError("This index has no Webster's 1828 Dictionary. Export it and rebuild (see data/README.md).")
+    word = (a.get("word") or "").strip()
+    search = (a.get("search") or "").strip()
+    limit = arg_int(a, "limit", 10, 1, 50)
+    if not word and not search:
+        raise ValueError("Give a word to define, or search words to find in definitions.")
+    if word:
+        rows = db().execute("SELECT * FROM webster WHERE headword=? COLLATE NOCASE ORDER BY id LIMIT ?",
+                            (word, limit)).fetchall()
+        note = ""
+        if not rows:
+            rows = db().execute("SELECT * FROM webster WHERE headword LIKE ? ORDER BY length(headword), id LIMIT ?",
+                                (word + "%", limit)).fetchall()
+            note = "No entry for %r; entries starting with it:\n\n" % word if rows else ""
+        if not rows:
+            return "%r is not in Webster's 1828 Dictionary. Try search=... to look inside definitions." % word
+    else:
+        q = fts_query(search, a.get("mode") or "all")
+        rows = db().execute("SELECT w.* FROM webster_fts f JOIN webster w ON w.id=f.rowid WHERE webster_fts "
+                            "MATCH ? ORDER BY rank LIMIT ?", (q, limit)).fetchall()
+        note = "Definitions containing %r:\n\n" % search if rows else ""
+        if not rows:
+            return "No definitions contain %r." % search
+    out = ["%s%s\n%s" % (r["headword"].upper(), ", " + r["pos"] if r["pos"] else "", r["text"]) for r in rows]
+    return clip(note + "\n\n".join(out) + "\n\n(Noah Webster, An American Dictionary of the English Language, 1828)")
+
+
 def t_about(a):
     m = dict(db().execute("SELECT key, value FROM meta").fetchall())
     ns = db().execute("SELECT count(*) FROM scripture").fetchone()[0]
     out = ["EGW Research index (schema %s) built %s from %s. %d Bible citations."
            % (m.get("schema", "1"), m.get("built"), m.get("source"), ns)]
-    for lib in db().execute("SELECT DISTINCT library FROM works ORDER BY library='HIST', library='APL'"):
+    for lib in db().execute("SELECT DISTINCT library FROM works ORDER BY " + LIB_SORT.replace("CASE", "CASE library", 1)):
         lib = lib[0]
         n = db().execute("SELECT count(*), sum(p.main), sum(p.ref IS NOT NULL) FROM paras p JOIN works w "
                          "ON w.id=p.work_id WHERE w.library=?", (lib,)).fetchone()
@@ -614,22 +805,38 @@ def t_about(a):
         for r in db().execute("SELECT section, count(*), sum(n_paras) FROM works WHERE library=? "
                               "GROUP BY section ORDER BY 3 DESC", (lib,)):
             out.append("  %s: %d works, %d paragraphs" % tuple(r))
+    extra = []
+    for t, label in (("topics", "Topical Index topics (egw_topic)"), ("topic_lines", "Topical Index entries"),
+                     ("sindex", "Scripture Index entries (in egw_scripture)"),
+                     ("biblio", "Bibliography entries (egw_bibliography)"),
+                     ("webster", "Webster's 1828 Dictionary entries (egw_define)")):
+        if has_table(t):
+            extra.append("  %s: %d" % (label, db().execute("SELECT count(*) FROM %s" % t).fetchone()[0]))
+    if extra:
+        out.append("\nIndexes and reference:")
+        out += extra
     return ("\n".join(out) + "\n\nSearches cover the Ellen White writings unless library is set." +
             "\nSource: EGW Research 2008 CD-ROM (Ellen G. White Estate). Cite quotations by the "
-            "{reference} shown with each paragraph; Historical Reference Works have no printed "
-            "references, so they are cited by work code and paragraph number (e.g. {HRSC \u00b6808}).")
+            "{reference} shown with each paragraph. Historical works, reference works, research documents "
+            "and stories have no printed references, so they are cited by work code and paragraph number "
+            "(e.g. {HRSC \u00b6808}, {MOL \u00b6123}), with the printed page shown where the text has one.")
 
 
 STR, INT, BOOL = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
 WORKS = {"type": "array", "items": {"type": "string"},
          "description": "Limit to these work codes, e.g. [\"DA\",\"GC\",\"RH\"]."}
 SECTION = dict(STR, description="Collection within a library: BOOKS, PERIODICALS, PAMPHLETS, MANUSCRIPT RELEASES, "
-                                 "MISCELLANEOUS COLLECTIONS (Ellen White); BOOKS, PERIODICALS, PAMPHLETS, LETTERS, "
-                                 "STUDY GUIDES, SERMONS (Pioneers); HISTORICAL WORKS.")
-LIBRARY = dict(STR, description="Which writings: EGW = Ellen G. White (default), APL = Words of the Adventist "
-                                "Pioneers, HIST = Historical Reference Works (D'Aubigne, Edersheim, Foxe, Luther, "
-                                "Wylie), or all. Several may be comma-separated, e.g. \"EGW,APL\". When works are "
-                                "given, the default is every library those works belong to.")
+                                 "MISCELLANEOUS COLLECTIONS (Ellen White); BIOGRAPHY; REFERENCE WORKS; RESEARCH "
+                                 "DOCUMENTS; STORIES; BOOKS, PERIODICALS, PAMPHLETS, LETTERS, STUDY GUIDES, SERMONS "
+                                 "(Pioneers); HISTORICAL WORKS.")
+LIBRARY = dict(STR, description="Which writings: EGW = Ellen G. White (default); BIO = her biography (A. L. White's "
+                                "6 volumes, Woman of Vision, EGW in Europe); REF = reference works about her ministry "
+                                "(Messenger of the Lord, Her Critics, A Prophet Among You ...); DOC = White Estate "
+                                "research documents (sanctuary, 1888, tithe, shut door ...); STOR = stories about "
+                                "her; APL = Words of the Adventist Pioneers; HIST = Historical Reference Works "
+                                "(D'Aubigne, Edersheim, Foxe, Luther, Wylie); or all. Several may be comma-separated, "
+                                "e.g. \"EGW,BIO\". When works are given, the default is every library those works "
+                                "belong to.")
 COMMON = {"library": LIBRARY, "works": WORKS, "section": SECTION,
           "year_from": dict(INT, description="Periodical date year, else the work's publication year."),
           "year_to": INT,
@@ -637,8 +844,9 @@ COMMON = {"library": LIBRARY, "works": WORKS, "section": SECTION,
 
 TOOLS = [
     ("egw_search", t_search,
-     "Full-text search of Ellen G. White's Complete Published Writings (default) and, with library, the "
-     "Words of the Adventist Pioneers (J. White, Bates, Andrews, U. Smith, A. T. Jones, Waggoner, Miller, "
+     "Full-text search of Ellen G. White's Complete Published Writings (default) and, with library, her "
+     "biography, reference works about her ministry, White Estate research documents, stories about her, "
+     "the Words of the Adventist Pioneers (J. White, Bates, Andrews, U. Smith, A. T. Jones, Waggoner, Miller, "
      "Himes and others, with their periodicals) and Historical Reference Works. Returns paragraphs with "
      "their exact {references}.",
      dict({"query": dict(STR, description="Words to find. Quote a phrase inside the query; add * for a prefix (sanctif*)."),
@@ -658,8 +866,10 @@ TOOLS = [
     ("egw_get", t_get,
      "Get the exact text of paragraphs by reference: 'DA 123.2', 'DA 123.2-4', 'DA 123' (whole page), "
      "'DA 123-125', 'DA 123.2-124.1', '1MR 45.3', 'RH, November 21, 1907 par. 3', 'ST Jan 2 1893' "
-     "(whole article). Pioneer references as printed, e.g. '1865 JNA, CRBJ 5.1' or 'CRBJ 5.1'; historical "
-     "works as 'HRSC ¶808'. Separate several refs with ';'. Use this to verify a quotation.",
+     "(whole article). Biography as '1BIO 123.4'. Pioneer references as printed, e.g. '1865 JNA, CRBJ 5.1' "
+     "or 'CRBJ 5.1'; historical works, reference works, documents and stories as 'HRSC ¶808' or 'MOL ¶123', "
+     "or a printed page as 'MOL 145'. Index-style lists such as 'PP 317, 320-3; 3T 296' work too. "
+     "Separate several refs with ';'. Use this to verify a quotation.",
      {"refs": dict(STR, description="One or more references separated by ';'.")}, ["refs"]),
     ("egw_context", t_context,
      "Show the paragraphs before and after a reference, to read a quotation in context.",
@@ -672,9 +882,10 @@ TOOLS = [
       "from_ref": STR, "start": dict(INT, description="Paragraph sequence number in the work."),
       "count": dict(INT, description="Paragraphs to return, max 80, default 25.")}, ["work"]),
     ("egw_list_works", t_list_works,
-     "List works with their codes, by library: Ellen White's writings, the Adventist Pioneers (with "
-     "authors and years) and the Historical Reference Works. Search by title, code or author.",
-     {"library": dict(STR, description="EGW, APL, HIST or all (default all)."), "section": SECTION,
+     "List works with their codes, by library: Ellen White's writings, her biography, reference works, "
+     "research documents, stories, the Adventist Pioneers (with authors and years) and the Historical "
+     "Reference Works. Search by title, code or author.",
+     {"library": dict(STR, description="EGW, BIO, REF, DOC, STOR, APL, HIST or all (default all)."), "section": SECTION,
       "query": dict(STR, description="Text in the title, code or author name.")}, []),
     ("egw_outline", t_outline,
      "List the chapters of a book, or the articles of a periodical, with the reference each starts at.",
@@ -682,11 +893,36 @@ TOOLS = [
       "contains": dict(STR, description="Only headings containing this text."),
       "limit": dict(INT, description="Default 150."), "offset": INT}, ["work"]),
     ("egw_scripture", t_scripture,
-     "Find paragraphs that cite a Bible passage by chapter and verse, e.g. 'John 3:16', 'Rev 14:6-12', "
-     "'Daniel 8'. Ellen White by default; set library for the pioneers or historical works.",
+     "Find where a Bible passage is discussed, e.g. 'John 3:16', 'Rev 14:6-12', 'Daniel 8'. For Ellen White "
+     "it first lists the White Estate's Scripture Index (every page where she comments on the passage, even "
+     "without quoting it), then the paragraphs that cite it by chapter and verse. Set library for the "
+     "biography, pioneers and other libraries.",
      dict({"reference": STR, "sort": dict(STR, enum=["books_first", "chronological"]),
+           "index": dict(BOOL, description="Include the Scripture Index entries (default true)."),
            "full_text": dict(BOOL, description="Whole paragraphs (default true) or just references."),
            "limit": INT, "offset": INT}, **COMMON), ["reference"]),
+    ("egw_topic", t_topic,
+     "Look up a subject in the Comprehensive Index to the Writings of Ellen G. White (the Topical Index): "
+     "a topic's entries and sub-entries with page references, e.g. topic 'Sabbath', 'Health reform', "
+     "'Sanctuary'. Use contains to narrow a long topic, or search to find words inside any entry.",
+     {"topic": dict(STR, description="Topic name, e.g. 'Sabbath'. A partial name lists matching topics."),
+      "contains": dict(STR, description="Only entries containing this text, e.g. 'change of'."),
+      "search": dict(STR, description="Words to find in entries across all topics (instead of topic)."),
+      "mode": dict(STR, enum=["all", "phrase", "any"], description="For search: how words must match."),
+      "limit": dict(INT, description="Entries to show, default 120."), "offset": INT}, []),
+    ("egw_bibliography", t_bibliography,
+     "Publication facts for Ellen White's works from the Bibliography of her Complete Published Writings: "
+     "title, year first published, publisher, edition, pages and code. Search by title or code.",
+     {"query": dict(STR, description="Title words or a code, e.g. 'Desire of Ages' or 'DA'."),
+      "section": dict(STR, description="BOOKS, PERIODICALS, PAMPHLETS, MISCELLANEOUS COLLECTIONS, TITLES NOT INCLUDED.")},
+     []),
+    ("egw_define", t_define,
+     "Define a word from Noah Webster's 1828 American Dictionary, the meaning English words had in Ellen "
+     "White's and the pioneers' day (e.g. 'conversation', 'prevent', 'peculiar').",
+     {"word": dict(STR, description="The word to define."),
+      "search": dict(STR, description="Words to find inside definitions (instead of word)."),
+      "mode": dict(STR, enum=["all", "phrase", "any"]),
+      "limit": dict(INT, description="Entries to show, default 10.")}, []),
     ("egw_about", t_about, "Describe the local index: libraries, build date and contents.", {}, []),
 ]
 TOOL_MAP = {t[0]: t[1] for t in TOOLS}

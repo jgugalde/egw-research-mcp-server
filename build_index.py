@@ -1,9 +1,17 @@
 """Build the search index (egw.sqlite) from Folio Views plain-text exports of
-EGW Research 2008:
+EGW Research 2008 (Comprehensive Research Edition):
 
     data/egw-comp.txt   The Published Ellen G. White Writings     (required)
+    data/egw-bio.txt    EGW Biography                             (optional)
+    data/egw-ref.txt    Ellen G. White Reference Works            (optional)
+    data/egw-doc.txt    White Estate Research Documents           (optional)
+    data/egw-stor.txt   Stories about Ellen G. White              (optional)
     data/apl-wap.txt    Words of the Adventist Pioneers           (optional)
     data/apl-hist.txt   Historical Reference Works                (optional)
+    data/egw-index.txt  EGW Topical Index                         (optional)
+    data/egw-scrip.txt  EGW Scripture Index                       (optional)
+    data/egw-bib.txt    EGW Bibliography                          (optional)
+    data/nwad.txt       Webster's 1828 Dictionary                 (optional)
 
 Usage:
     python build_index.py                      # every export found in data/ -> egw.sqlite
@@ -16,6 +24,7 @@ for how the text is parsed into works, headings and referenced paragraphs.
 """
 import os
 import re
+import unicodedata
 import sqlite3
 import sys
 import time
@@ -165,12 +174,17 @@ def is_ref(r):
     return bool(BOOK_REF_RE.match(r) or PER_REF_RE.match(r))
 
 
-def parse_egw(src, w):
-    """Ellen G. White Complete Published Writings (egw-comp.txt)."""
+def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section=None,
+              default_author="Ellen G. White"):
+    """Ellen G. White Complete Published Writings (egw-comp.txt). With library="BIO" the same
+    format is read from the Biography infobase: `accept` maps a "CODE - Title" line to the code
+    its references use (or None if it is not a work), and works in `skip` are already indexed."""
     st = dict(section=None, work_id=None, seq=0, heading=None, sub=None,
               buf=[], cand=False, para_since=False, pid=0, orphans=0, pending=[], subs=[], sub_before=None)
 
     def emit(text, ref):
+        if st["work_id"] is None:
+            return                              # a work that is skipped
         st["seq"] += 1
         code = page = para = pdate = plabel = None
         if ref:
@@ -262,13 +276,21 @@ def parse_egw(src, w):
             t = first.strip()
             if lead == 0 and not refs and len(s) < 200:
                 wm = WORK_RE.match(s)
-                if wm and (re.search("[A-Za-z]", wm.group(1)) or YEAR_RE.search(wm.group(2))):
+                code = wm.group(1) if wm else None
+                if wm and accept is not None:
+                    code = accept(code)
+                if code and (re.search("[A-Za-z]", code) or YEAR_RE.search(wm.group(2))):
                     flush()
                     emit_pending()
-                    code, title = wm.group(1), wm.group(2)
+                    title = wm.group(2)
                     ym = YEAR_RE.search(title)
-                    st["work_id"] = w.new_work(code, title, int(ym.group(1)) if ym else None,
-                                               st["section"], "EGW", "Ellen G. White")
+                    if code in skip:
+                        st["work_id"] = None
+                    else:
+                        author = (authors or {}).get(code, default_author)
+                        title = re.sub(r",\s*By\s+[A-Z][^,()]+?\s*(?=\(|$)", " ", title).strip()
+                        st["work_id"] = w.new_work(code, title, int(ym.group(1)) if ym else None,
+                                                   st["section"] or section, library, author)
                     st.update(heading=None, sub=None, seq=0, para_since=False)
                     continue
             buf = st["buf"]
@@ -352,6 +374,13 @@ class Writer:
             ref TEXT, ref_code TEXT, page INTEGER, page_label TEXT, para INTEGER, pdate TEXT,
             heading TEXT, subheading TEXT, main INTEGER, author TEXT, text TEXT);
         CREATE TABLE scripture(para_id INTEGER, book TEXT, chapter INTEGER, v1 INTEGER, v2 INTEGER);
+        CREATE TABLE topics(id INTEGER PRIMARY KEY, name TEXT, n_lines INTEGER);
+        CREATE TABLE topic_lines(id INTEGER PRIMARY KEY, topic_id INTEGER, seq INTEGER,
+            entry TEXT, refs TEXT, supplement INTEGER);
+        CREATE TABLE sindex(id INTEGER PRIMARY KEY, book TEXT, chapter INTEGER, v1 INTEGER, v2 INTEGER,
+            label TEXT, note TEXT, refs TEXT);
+        CREATE TABLE biblio(id INTEGER PRIMARY KEY, section TEXT, title TEXT, details TEXT, code TEXT);
+        CREATE TABLE webster(id INTEGER PRIMARY KEY, headword TEXT, pos TEXT, text TEXT);
         """)
         self.works, self.rows, self.srows = [], [], []
         self.pid = 0
@@ -388,16 +417,26 @@ class Writer:
         db = self.db
         db.executemany("INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?)", self.works)
         db.executescript("""
+        CREATE INDEX paras_work ON paras(work_id, seq);
         UPDATE works SET n_paras=(SELECT count(*) FROM paras p WHERE p.work_id=works.id);
         DELETE FROM works WHERE n_paras=0;
         CREATE INDEX paras_ref ON paras(ref_code, page, para);
         CREATE INDEX paras_refstr ON paras(ref);
         CREATE INDEX paras_date ON paras(ref_code, pdate, para);
-        CREATE INDEX paras_work ON paras(work_id, seq);
         CREATE INDEX paras_head ON paras(work_id, heading);
         CREATE INDEX scrip_idx ON scripture(book, chapter, v1, v2);
         CREATE INDEX scrip_para ON scripture(para_id);
         CREATE INDEX works_code ON works(code);
+        CREATE INDEX topics_name ON topics(name COLLATE NOCASE);
+        CREATE INDEX topic_lines_t ON topic_lines(topic_id, seq);
+        CREATE INDEX sindex_bcv ON sindex(book, chapter, v1, v2);
+        CREATE INDEX webster_hw ON webster(headword COLLATE NOCASE);
+        CREATE VIRTUAL TABLE topic_fts USING fts5(entry, content='topic_lines',
+            content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        INSERT INTO topic_fts(rowid, entry) SELECT id, entry FROM topic_lines;
+        CREATE VIRTUAL TABLE webster_fts USING fts5(headword, text, content='webster',
+            content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        INSERT INTO webster_fts(rowid, headword, text) SELECT id, headword, text FROM webster;
         CREATE VIRTUAL TABLE paras_fts USING fts5(text, content='paras',
             content_rowid='id', tokenize='unicode61 remove_diacritics 2');
         INSERT INTO paras_fts(rowid, text) SELECT id, text FROM paras;
@@ -409,6 +448,10 @@ class Writer:
         stats = db.execute("SELECT w.library, count(DISTINCT w.id), count(p.id), sum(p.ref IS NOT NULL) "
                            "FROM works w LEFT JOIN paras p ON p.work_id=w.id GROUP BY w.library").fetchall()
         ns = db.execute("SELECT count(*) FROM scripture").fetchone()[0]
+        for t in ("topics", "topic_lines", "sindex", "biblio", "webster"):
+            n = db.execute("SELECT count(*) FROM %s" % t).fetchone()[0]
+            if n:
+                stats.append(("[%s]" % t, n, 0, 0))
         db.execute("VACUUM")
         db.close()
         return stats, ns
@@ -693,9 +736,447 @@ def parse_hist(src, w):
     return {}
 
 
+# ---------------------------------------------------------------- Biography
+BIO_AUTHORS = {"EGWE": "Delafield, D. A.", "WV": "White, Arthur L."}
+BIO_AUTHORS.update({"%dBIO" % i: "White, Arthur L." for i in range(1, 7)})
+BIO_YEARS = {"WV": 2000}
+
+
+def parse_bio(src, w):
+    """EGW Biography infobase (egw-bio.txt): same format as the writings. Works that are already
+    in Ellen White's writings (1T, CET, LS, LS80, LS88, 2SG) are skipped."""
+    codes = {}
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        for m in REF_ANY.finditer(fh.read()):
+            bm = BOOK_REF_RE.match(m.group(1).strip())
+            if bm:
+                codes.setdefault(bm.group(1).lower(), bm.group(1))
+    egw = {wk[1] for wk in w.works if wk[6] == "EGW"}
+    skip = {c for c in codes.values() if c in egw}
+    first = len(w.works)
+    out = parse_egw(src, w, library="BIO", accept=lambda c: codes.get(c.lower()), skip=skip,
+                    authors=BIO_AUTHORS, section="BIOGRAPHY")
+    for wk in w.works[first:]:
+        if wk[3] is None and wk[1] in BIO_YEARS:
+            wk[3] = BIO_YEARS[wk[1]]
+    out["skipped_duplicates"] = sorted(skip)
+    return out
+
+
+# ---------------------------------------------------------------- Reference Works, Research Documents, Stories
+# These have no references. Works are found by the titles in Folio's contents pane (the export
+# keeps no levels); paragraphs are cited by work code and number, e.g. {MOL ¶123}, and carry
+# the printed page they are on.
+REF_TITLES = [
+    ("AGOL", "A Gift of Light"), ("APAY", "A Prophet Among You"), ("BHP", "Believe His Prophets", "Rebok, Denton Edward"),
+    ("DGRGC", "Divine Guidance in the Remnant of God's Church"), ("EGWHC", "Ellen G. White and Her Critics"),
+    ("EGWMR", "Ellen G. White - Messenger to the Remnant"), ("MOL", "Messenger of the Lord"),
+    ("AGOP", "The Abiding Gift of Prophecy"), ("EGWW", "The Ellen G. White Writings"),
+    ("GVEGW", "The Great Visions of Ellen G. White", "Coon, Roger W."),
+    ("SPAM", "The Spirit of Prophecy in the Advent Movement"),
+    ("TOJ", "The Testimony of Jesus"), ("VOTS", "The Voice of The Spirit"),
+    ("WOEGW", "The World of Ellen G. White", "Land, Gary (editor)"),
+    ("WEWM", "What Ellen White has Meant to Me", "Douglass, Herbert E. (editor)"),
+    ("WIB", "Why I Believe in Mrs. E. G. White")]
+STOR_TITLES = [
+    ("AOHT", "Angel Over Her Tent"),
+    ("CJS", "Campfire Junior Stories from the days of S.D.A. Pioneers", "White, Arthur L. (compiler)"),
+    ("HISM", "His Messenger"), ("ILTA", "I'd Like To Ask Sister White", "White, Ellen G. (selections)"),
+    ("OMS", "Over My Shoulder", "Robinson, Ella White"), ("SISW", "Sister White", "Spalding, Arthur Whitefield"),
+    ("SMG", "Stories of My Grandmother"), ("TSAL", "There Shines A Light")]
+# Research Documents: titles as the contents pane shows them (long ones are cut off on screen,
+# so each is matched as the start of a line). Codes are made from the titles.
+DOC_TITLES = """101 Questions on the Sanctuary and on Ellen White|1888—Issues, Outcomes, Lessons|The 1907 Interview with John Harvey Kellogg|The 1911 Edition of “The Great Controversy”|Advent Experience|Amalgamation|Another Look At Israel Damman|The Ark of the Covenant, Will It Be Found?|Basic Principles of Understanding Ellen G. White’s Writings|Basic Rules of Interpretation–Internal and External|The Bible, Science, and Age of the Earth|The Biblical Basis for a Modern Prophet|Brief Statements Regarding the Writings of Ellen G. White|Calamities and God’s Love; Sin, Judgment, and the Shortne|Can All Be Prophets?|Charismatic Experiences In Early Seventh-day Adventist His|Charismatic Experiences in the Seventh-day Adventist Chur|Common or Uninspired Writings|Compilations—What They Are and What They Are Not|Conflicts in the Last Days|Counsel Regarding the Question of the 144,000|Counsels from the Spirit of Prophecy on Labor Unions and|A Critique of the Book Prophetess of Health|The Development of Adventist Thinking on Clean and Uncle|Doctrinal Development, Authority, and Ellen White|Dramatic Productions In SDA Institutions|The E. G. White Appeal in 1901 for the Reorganization of the|The E. G. White Counsel on Versions of the Bible|The Elijah Prophecy|Ellen G. White: A Brief Biography|Ellen G. White and Church Race Relations|Ellen G. White Comments on the Use of Tithe Funds|Ellen G. White the Person|Ellen G. White and the Shut Door Question|Ellen G. White Statements Concerning Cancer|Ellen G. White Statements Relating to Geology and Earth Sc|Ellen G. White statements related to the observance of Chri|Ellen G. White and the Tithe|Ellen G. White’s Attitude Toward Her Work|Ellen G. White’s Counsel and Practice on Tithe|Ellen G. White’s Use Of The Term “Race War,” and Related|Ellen G. White’s View of the Role of Women in the SDA Chu|Ellen Gould White Speaks Out Regarding The Work For The|Ellen White’s Integrative Themes|Ellen White’s Predictions|Ellen White and the Role of Women in the Church|Ellen White and Vegetarianism|Exhibits Relating to the Ordination of Women|The Fannie Bolton Story|The First Battle of Manassas, July 32, 1861|The Gathering of Israel|The Genealogy of Ellen G. White|God’s True Church Today|Has the Seventh-day Adventist Church Become Babylon?|Heralds of New Light|Hermeneutics Interpreting a 19th-Century Prophet in the Sp|Highlights of the Beginning of the Tithing System|The History and Use of the Tithe|How The Desire of Ages Was Written|Exhibits Relating to the Writing of The Desire of Ages|How Ellen White’s Books Were Written|The Integrity of the Sanctuary Truth|The Investigative Judgment in the Writings of Ellen G. White|Inspiration/Revelation: What It Is and How It Works|The Integrity of the Testimonies to the Church|Interpreting Ellen G. Whites Earth History Comments|Is The Great Controversy Missing a Chapter?|Issues on Revelation and Inspiration|The Light Still Shines|Mr. Faulkhead and the Secret Sign|Mrs. White’s Indebtedness|Minneapolis—1888: The “Forgotten” Issue|Music—Its Role, Qualities, and Influence|My Special Grandmother|A Nutrition Authority Discusses Mrs. E. G. White|Open and Shut Door|The Position of “The Bible, and the Bible Only” and the Rela|The Predictions of the 1856 Vision|Purpose and Objectives of Seventh-day Adventist Institution|The Ramik Report (Plagiarism/Copyright Issue)|Revelation-Inspiration – Ellen White’s Witness and Experie|Seventh-day Adventism—The Spirit Behind the Church|Seventh-day Adventists and Life Insurance|Seventh-day Adventists and the Reform Dress|Guiding Principles in Dress Reform|Shall We Use Flesh Foods?|Slavery—Will It Be Revived?|Some Hermeneutical Principles Bearing On the Ellen G. Wh|Some Key Thoughts from Ellen White on City Evangelism|Special Testimonies, Series B|The Spirit of Prophecy and the Cause of Reform|Spirit of Prophecy Counsels on Self-Supporting Work|Spirit of Prophecy Counsels Relating To Church-State Rela|The Right To Vote—Shall I Exercise It?|The Salamanca Vision and the 1890 Diary|The “Shut Door” Documents|The Spirit of Prophecy and Military Service|Ellen White’s Last Four Books|Tithing Principles and Guidelines|The Truth About The White Lie|Variation and Frequency of the Ellen G. White Visions|The Visions of Ellen G. White|Visions Or Seizures|W. W. Prescott and the 1911 Edition of The Great Controver|Was Ellen G. White A Plagiarist?|The Wedding Band, Ellen G. White, and the Seventh-day Ad|What Became of A. T. Jones and E. J. Waggoner?|Which Are Revealed, Words or Ideas?|Why Did Ellen G. White Borrow?|Will There Be Another Special Messenger?""".split("|")
+TOC_LINE_RE = re.compile(r"\t\s*\d{1,4}\s*$")                       # "3. The Prophet \t 22"
+BYLINE2_RE = re.compile(r"^(?:by|By|BY)\s+([A-Z][^\t]{2,80}?)\s*$")
+COPYRIGHT_RE = re.compile(r"Copyright\s*(?:\u00a9|\(c\))?\s*(\d{4})", re.I)
+NUM_PAGE_RE = re.compile(r"^\s*(\d{1,4})\s*$")
+
+
+def _norm_title(t):
+    t = unicodedata.normalize("NFKD", t)
+    for a, b in (("\u2019", "'"), ("\u2018", "'"), ("\u201c", '"'), ("\u201d", '"'),
+                 ("\u2014", "-"), ("\u2013", "-"), ("\u2026", "...")):
+        t = t.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+
+
+def _name_from_byline(s):
+    """'Robert W. Olson, Ph. D' -> 'Olson, Robert W.'; 'D. A. Delafield and Gerald Wheeler' -> two names."""
+    s = re.sub(r",?\s*(?:Ph\.\s?D\.?|M\.?D\.?|Secretary|D\.?Min\.?)\.?$", "", s.strip()).strip(" ,.")
+    s = re.split(r"\s+(?:\[|Review and Herald|\(|This account)", s)[0].strip(" ,.")
+    if s.isupper():
+        s = s.title()
+    out = []
+    for name in re.split(r"\s+and\s+|\s*&\s*", s):
+        name = re.sub(r"^(?:Eld(?:er)?|Elder|Mrs?|Dr|Prof)\.?\s+", "", name.strip())
+        parts = name.split()
+        if len(parts) >= 2 and parts[-1][:1].isupper() and not parts[-1].endswith("."):
+            out.append("%s, %s" % (parts[-1], " ".join(parts[:-1])))
+        else:
+            out.append(name)
+    return "; ".join(out)
+
+
+def parse_paged(src, w, library, titles, section):
+    """titles: list of (code or None, title as shown in the contents pane[, author])."""
+    term = re.compile(r"[.?!;:][\"'\u2019\u201d)\]]*$")
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        lines = [l.rstrip("\r\n") for l in fh]
+    norm = [_norm_title(l) for l in lines]
+    starts, pos = [], 0
+    for entry in titles:
+        code, t = entry[0], entry[1]
+        nt = _norm_title(t)
+        for i in range(pos, len(lines)):
+            if norm[i].startswith(nt) and len(norm[i]) <= len(nt) + 80 and (i == 0 or not lines[i - 1].strip()):
+                starts.append((i, code, clean(lines[i]), entry[2] if len(entry) > 2 else None))
+                pos = i + 1
+                break
+        else:
+            raise ValueError("%s: title not found: %s" % (os.path.basename(src), t))
+    missing = 0
+    for k, (i0, code, title, author) in enumerate(starts):
+        i1 = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
+        year = None
+        for s in lines[i0 + 1:min(i1, i0 + 14)]:
+            bm = BYLINE2_RE.match(s.strip())
+            if bm and author is None:
+                author = _name_from_byline(bm.group(1))
+            cm = COPYRIGHT_RE.search(s)
+            if cm and year is None:
+                year = int(cm.group(1))
+        code = code or title_code(title, w.codes)
+        base, n = code, 2
+        while code in w.codes:                  # a code another library already uses
+            code = "%s%d" % (base, n)
+            n += 1
+        wid = w.new_work(code, title, year, section, library, author)
+        # pass 1: items, page markers and joins across page breaks
+        items, join_next, last_num = [], False, None
+        toc, toc_seen, toc_pages = None, set(), []
+        for j, raw in enumerate(lines[i0 + 1:i1]):
+            s = clean(raw.replace("\t", " "))
+            if not s:
+                continue
+            if j < 16 and (BYLINE2_RE.match(s) or COPYRIGHT_RE.search(s) or
+                           re.match(r"^(?:Edited|Illustrated|Selected|Compiled|As prepared or selected) by\b", s, re.I)):
+                continue                  # title-page lines (author and year are read above)
+            if toc:                       # a table of contents without page numbers
+                ns = re.sub(r" \d+$", "", re.sub(r"^(?:chapter )?\d+ ", "", _norm_title(s)))
+                if len(s) < 130 and not term.search(s) and ns not in toc_seen and \
+                        not re.match(r"^(?:Chapter|CHAPTER)\s+\d", s):
+                    toc_seen.add(ns)
+                    continue
+                toc = False               # a long paragraph, a chapter, or an entry repeated as a real heading
+            if s in ("Contents", "Table of Contents", "CONTENTS", "TABLE OF CONTENTS"):
+                ahead = [l for l in lines[i0 + 2 + j:i0 + 40 + j] if l.strip()][:8]
+                toc = not any(TOC_LINE_RE.search(l) for l in ahead)   # tabbed ones are dropped line by line
+                toc_seen = set()
+                continue
+            pm = NUM_PAGE_RE.match(raw)
+            if pm:
+                n = int(pm.group(1))
+                if last_num is None or 0 < n - last_num <= 60:
+                    last_num = n
+                    items.append(("page", n))
+                join_next = True
+                continue
+            if TOC_LINE_RE.search(raw):
+                tm = re.match(r"^\s*(?:[\dIVXA-Z]{1,4}\.\s*)?(.+?)\s*\t\s*(\d{1,4})\s*$", raw)
+                if tm:
+                    toc_pages.append((_norm_title(tm.group(1)), int(tm.group(2))))
+                continue
+            if join_next and items and items[-1][0] == "page" and len(items) >= 2 and items[-2][0] == "text" \
+                    and (s[:1].islower() or (not term.search(items[-2][1]) and len(items[-2][1]) >= 60)):
+                items[-2] = ("text", items[-2][1] + " " + s)    # paragraph continued across the page
+            else:
+                items.append(("text", s))
+            join_next = False
+        # pass 2: headings, paragraphs and pages
+        def is_heading(s):
+            if re.search(r"[,\u2014\-]$", s):
+                return False              # a verse line or a sentence cut off, not a heading
+            has_term = term.search(s)
+            chapter = len(s) < 160 and re.match(r"^(?:Chapter|CHAPTER)\s+[\dIVXLC]+\b", s) and not s.endswith(".")
+            return bool(chapter or (len(s) < 120 and not has_term and not s[:1].islower()) or
+                        (not has_term and s.count("\u2014") >= 2 and len(s) < 300))
+
+        def is_level1(s):
+            return bool(re.match(r"^(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX)\b", s) or
+                        (len(s) <= 80 and re.match(r"^\d{1,2}\.?\s*[\u2014-]?\s*[A-Z\u201c\"]", s)))
+
+        kinds = [("page" if it[0] == "page" else ("head" if is_heading(it[1]) else "para")) for it in items]
+        pages = [i for i, k in enumerate(kinds) if k == "page"]
+        nxt = {a: (items[b][1] if b is not None else None) for a, b in zip(pages, pages[1:] + [None])}
+        first_marker = pages[0] if pages else len(items)
+        first_page = items[pages[0]][1] if pages else None
+        heads_before = [i for i in range(first_marker) if kinds[i] == "head"]
+        opening = heads_before[-1] if heads_before else -1     # the heading of the first numbered page
+        cur_page, cur_marker, after_heading = None, None, False
+        level1, subs, after_para = None, [], None
+        rows = []                       # (text, level1, sub, page if numbers head the page, page if they end it)
+        nxt_after = [None] * len(items)  # value of the next page marker after each item
+        nv = None
+        for idx in range(len(items) - 1, -1, -1):
+            nxt_after[idx] = nv
+            if kinds[idx] == "page":
+                nv = items[idx][1]
+        last_marker = items[pages[-1]][1] if pages else None
+        for idx, it in enumerate(items):
+            kind = kinds[idx]
+            if kind == "page":
+                cur_page, cur_marker, after_heading = it[1], idx, False
+                continue
+            s = it[1]
+            if kind == "head":
+                if is_level1(s) or after_para is None:
+                    level1, subs = s[:300], []
+                else:
+                    if after_para:
+                        subs = []
+                    subs.append(s)
+                after_para = False
+                after_heading = True
+                continue
+            # the printed page this paragraph starts on, if the numbers head each page ...
+            if cur_page is None:
+                top = first_page - 1 if (first_page and first_page > 1 and idx > opening) else None
+            else:
+                nn = nxt.get(cur_marker)
+                top = (nn - 1) if (nn and nn > cur_page + 1 and after_heading) else cur_page
+            # ... and if they end each page
+            bottom = nxt_after[idx] if nxt_after[idx] is not None else (last_marker + 1 if last_marker else None)
+            sub = " \u2014 ".join(subs[-3:])[:300] if subs else None
+            rows.append((s, level1, sub, top, bottom))
+            after_para = True
+        use = 3                          # numbers at the top of the page, unless the contents page disagrees
+        if toc_pages and pages:
+            score = [0, 0]
+            for col in (3, 4):
+                first = {}
+                for r in rows:
+                    for h in (r[1], r[2]):
+                        if h:
+                            first.setdefault(_norm_title(h), r[col])
+                for t, pg in toc_pages:
+                    if any(h.endswith(t) or t in h for h, v in first.items() if v == pg):
+                        score[col - 3] += 1
+            if score[1] > score[0]:
+                use = 4
+        per_page = {}
+        for n, r in enumerate(rows, 1):
+            page = r[use]
+            para = None
+            if page:
+                per_page[page] = per_page.get(page, 0) + 1
+                para = per_page[page]
+            else:
+                missing += 1
+            w.add(wid, n, "%s \u00b6%d" % (code, n), code, page, str(page) if page else None, para, None,
+                  r[1], r[2], 1, None, r[0])
+    return {"works": len(starts), "paragraphs_without_page": missing}
+
+
+def parse_ref_works(src, w):
+    return parse_paged(src, w, "REF", REF_TITLES, "REFERENCE WORKS")
+
+
+def parse_docs(src, w):
+    return parse_paged(src, w, "DOC", [(None, t) for t in DOC_TITLES], "RESEARCH DOCUMENTS")
+
+
+def parse_stories(src, w):
+    return parse_paged(src, w, "STOR", STOR_TITLES, "STORIES")
+
+
+# ---------------------------------------------------------------- index infobases
+class RefSplitter:
+    """Splits an index line into its text and its trailing list of Ellen White references, e.g.
+    'golden calf made by 1BC 1109; CT 351; PP 317, 320-3' -> ('golden calf made by', '1BC 1109; ...')."""
+    EXTRA = {"4aSG", "4bSG", "1SG", "2SG", "3SG", "Con", "RC", "CC", "LHU", "TMK", "TDG", "OHC", "UL", "FLB",
+             "HP", "PM", "AG", "TSB", "1MCP", "2MCP", "Mar", "ML", "SD", "Te", "CME", "CTr", "SA", "HFM", "BEcho"}
+    WORD = re.compile(r"(?:^|(?<=[\s(]))(\S+) (?=\d)")
+    TOKEN = re.compile(r"^(?:(\S*[A-Za-z]\S*) )?\d[\dk\-\u2013,:. ]*?(?:ff?\.?)?$")
+    SEE = re.compile(r"\s*\bSee (?:also )?.*$")
+
+    def __init__(self, w):
+        self.codes = {wk[1] for wk in w.works if wk[6] in ("EGW", "BIO")} | self.EXTRA
+
+    def is_list(self, s):
+        sm = self.SEE.search(s)
+        if sm:
+            s = s[:sm.start()]
+        s = s.strip().rstrip(";.:").strip()
+        if not s:
+            return False
+        first = True
+        for tok in re.split(r"\s*;\s*", s):
+            # a missing ';' before the next work code: 'TDG 33 UL 199:k'
+            parts, start = [], 0
+            for m in self.WORD.finditer(tok):
+                if m.start() > 0 and m.group(1) in self.codes:
+                    parts.append(tok[start:m.start()].strip())
+                    start = m.start()
+            parts.append(tok[start:].strip())
+            for part in parts:
+                m = self.TOKEN.match(part)
+                if not m or (m.group(1) is None and first) or (m.group(1) is not None and m.group(1) not in self.codes):
+                    return False
+                first = False
+        return True
+
+    def __call__(self, line):
+        for m in self.WORD.finditer(line):
+            if m.group(1) in self.codes and self.is_list(line[m.start():]):
+                return line[:m.start()].strip(" ,"), line[m.start():].strip()
+        sm = self.SEE.search(line)
+        if sm and sm.start() > 0:
+            return line[:sm.start()].strip(" ,"), line[sm.start():].strip()
+        return line.strip(), None
+
+
+def parse_topical(src, w):
+    """EGW Topical Index (the 3-volume Comprehensive Index): topic -> entries -> references."""
+    split_refs = RefSplitter(w)
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        lines = [clean(l.rstrip("\r\n")) for l in fh]
+    tid, seq, supp, ntop, nlines, noref = 0, 0, 0, 0, 0, 0
+    db = w.db
+    rows, topics = [], []
+    i = 0
+    while i < len(lines):
+        s = lines[i]
+        nx = lines[i + 1] if i + 1 < len(lines) else ""
+        if not s or re.match(r"^[A-Z]$", s) or s.endswith(" Menu"):
+            i += 1
+            continue
+        if len(s) < 100 and not re.search(r"\d", s) and nx.startswith(s) and \
+                (len(nx) == len(s) or nx[len(s)] in " ,(") :
+            tid += 1
+            ntop += 1
+            topics.append([tid, s, 0])
+            seq, supp = 0, 0
+            i += 1
+            continue
+        if tid == 0:
+            i += 1
+            continue
+        if s == "Supplement":
+            supp = 1
+            i += 1
+            continue
+        entry, refs = split_refs(s)
+        if refs is None:
+            noref += 1
+        seq += 1
+        nlines += 1
+        topics[-1][2] += 1
+        rows.append((tid, seq, entry, refs, supp))
+        i += 1
+    db.executemany("INSERT INTO topics VALUES (?,?,?)", topics)
+    db.executemany("INSERT INTO topic_lines(topic_id, seq, entry, refs, supplement) VALUES (?,?,?,?,?)", rows)
+    return {"topics": ntop, "entries": nlines, "entries_without_refs": noref}
+
+
+SI_LINE_RE = re.compile(r"^(\d{1,3}):\s?(\d{1,3})?((?:\s*[-\u2013,]\s*\d{1,3}(?![\d:]))*)(?:[\s,]+|$)(.*)$")
+
+
+def parse_scripture_index(src, w):
+    """EGW Scripture Index: book -> chapter -> 'verse(s) note references'."""
+    split_refs = RefSplitter(w)
+    book, rows, bad = None, [], 0
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        for raw in fh:
+            s = clean(raw.rstrip("\r\n"))
+            if not s or s.endswith(" Menu") or re.match(r"^Chapter \d+$", s):
+                continue
+            canon = ALIAS.get(s.lower())
+            if canon:
+                book = canon
+                continue
+            if book is None:
+                continue
+            m = SI_LINE_RE.match(s)
+            if m:
+                ch = int(m.group(1))
+                nums = [int(x) for x in re.findall(r"\d+", (m.group(2) or "") + m.group(3))]
+                v1, v2 = (min(nums), max(nums)) if nums else (0, 999)
+                label = (s[:m.start(4)] if m.group(4) else s).strip(" ,")
+                note, refs = split_refs(m.group(4))
+            else:
+                ch, v1, v2, label = 0, 0, 999, ""
+                note, refs = split_refs(s)
+            if refs is None:
+                bad += 1
+                refs, note = note, None
+            rows.append((book, ch, v1, v2, "%s %s" % (book, label) if label else book, note or None, refs))
+    w.db.executemany("INSERT INTO sindex(book, chapter, v1, v2, label, note, refs) VALUES (?,?,?,?,?,?,?)", rows)
+    return {"entries": len(rows), "unparsed": bad}
+
+
+BIB_SECTIONS = {"BOOKS": "BOOKS", "PERIODICALS": "PERIODICALS", "PAMPHLETS": "PAMPHLETS",
+                "MISCELLANEOUS COLLECTIONS AND NON-E. G. WHITE MATERIALS": "MISCELLANEOUS COLLECTIONS",
+                "BOOK AND PAMPHLET TITLES NOT INCLUDED IN THE BIBLIOGRAPHY": "TITLES NOT INCLUDED"}
+
+
+def parse_bibliography(src, w):
+    section, rows = None, []
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        for raw in fh:
+            s = clean(raw.rstrip("\r\n"))
+            if s in BIB_SECTIONS:
+                section = BIB_SECTIONS[s]
+                continue
+            if not s or section is None or s.startswith("["):
+                continue
+            cm = re.search(r"\[([^\]]{1,40})\]\.?\s*$", s)
+            code = cm.group(1).strip() if cm else None
+            body = s[:cm.start()].strip() if cm else s
+            tm = re.match(r"^(.+?[.?!])\s+(.*)$", body)
+            title, details = (tm.group(1), tm.group(2)) if tm else (body, "")
+            rows.append((section, title.rstrip("."), details, code))
+    w.db.executemany("INSERT INTO biblio(section, title, details, code) VALUES (?,?,?,?)", rows)
+    return {"entries": len(rows)}
+
+
+WEB_HEAD_RE = re.compile(r"^([A-Z][A-Z'+\-]*(?:[ -][A-Z][A-Z'+\-]*)*)(?=[,.\s\[]|$)(.*)$")
+
+
+def parse_webster(src, w):
+    """Noah Webster's 1828 American Dictionary: HEADWORD, pos. definition ... numbered senses."""
+    rows, cur = [], None
+    with open(src, "r", encoding="cp1252", errors="replace") as fh:
+        for raw in fh:
+            s = clean(raw.rstrip("\r\n"))
+            if not s or s.endswith(" Menu") or s.startswith("Used by permission"):
+                continue
+            m = WEB_HEAD_RE.match(s)
+            if m and (len(m.group(1)) >= 2 or m.group(2).startswith(",")):
+                if cur:
+                    rows.append(cur)
+                rest = m.group(2).lstrip(" ,")
+                pm = re.match(r"^((?:n|a|v\.t|v\.i|v|adv|ppr|pp|pret|pron|prep|conj|exclam|interj|part|plu|n\.pl)\.(?:\s*(?:or|and|,)\s*(?:n|a|v\.t|v\.i|adv|ppr|pp)\.)*)\s*(.*)$", rest)
+                pos, text = (pm.group(1), pm.group(2)) if pm else (None, rest)
+                cur = [m.group(1).replace("+", "").title(), pos, text]
+                continue
+            if re.match(r"^[A-Z]$", s):
+                continue
+            if cur:
+                cur[2] = (cur[2] + "\n" + s).strip()
+    if cur:
+        rows.append(cur)
+    w.db.executemany("INSERT INTO webster(headword, pos, text) VALUES (?,?,?)", rows)
+    return {"entries": len(rows)}
+
+
 # ---------------------------------------------------------------- build
-SOURCES = [("egw-comp.txt", parse_egw, True), ("apl-wap.txt", parse_apl, False),
-           ("apl-hist.txt", parse_hist, False)]
+SOURCES = [("egw-comp.txt", parse_egw, True), ("egw-bio.txt", parse_bio, False),
+           ("apl-wap.txt", parse_apl, False), ("apl-hist.txt", parse_hist, False),
+           ("egw-ref.txt", parse_ref_works, False), ("egw-doc.txt", parse_docs, False),
+           ("egw-stor.txt", parse_stories, False), ("egw-index.txt", parse_topical, False),
+           ("egw-scrip.txt", parse_scripture_index, False), ("egw-bib.txt", parse_bibliography, False),
+           ("nwad.txt", parse_webster, False)]
 
 
 def build(dst, files):
@@ -708,7 +1189,7 @@ def build(dst, files):
         extra[os.path.basename(path)] = parser(path, w)
         used.append(os.path.basename(path))
     stats, ns = w.finish({"source": ", ".join(used), "built": time.strftime("%Y-%m-%d %H:%M"),
-                          "schema": "3"})
+                          "schema": "4"})
     for lib, nw, n, nr in stats:
         print("%-5s works=%d paragraphs=%d with_ref=%d" % (lib, nw, n, nr or 0))
     print("scripture_citations=%d  %s  %.0fs" % (ns, extra, time.time() - t0))
