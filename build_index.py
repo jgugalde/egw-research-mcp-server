@@ -182,7 +182,8 @@ def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section
     format is read from the Biography infobase: `accept` maps a "CODE - Title" line to the code
     its references use (or None if it is not a work), and works in `skip` are already indexed."""
     st = dict(section=None, work_id=None, seq=0, heading=None, sub=None,
-              buf=[], cand=False, para_since=False, pid=0, orphans=0, pending=[], subs=[], sub_before=None)
+              buf=[], cand=False, para_since=False, pid=0, orphans=0, pending=[], subs=[], sub_before=None,
+              month=None)
 
     def emit(text, ref):
         if st["work_id"] is None:
@@ -217,6 +218,8 @@ def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section
             st["heading"] = h + " \u2014 " + text      # e.g. "Letter 12, 1890 — Dear Brother:"
         else:
             st["heading"] = text
+        if st["month"] and not st["heading"].startswith(st["month"]):
+            st["heading"] = "%s \u2014 %s" % (st["month"], st["heading"])   # "January — A Burning Fire"
         st["sub"] = None
         st["subs"] = []
         st["para_since"] = False
@@ -289,7 +292,7 @@ def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section
                     if code in MONTHS and cur and w.works[cur - 1][1] in MONTH_PARTS:
                         # Ye Shall Receive Power: the CD-ROM lists each month as a work of its own
                         # ("January - The Coming of the Spirit"), though its references are all YRP.
-                        st.update(heading=None, sub=None, para_since=False)
+                        st.update(heading=None, sub=None, para_since=False, month=code)
                         set_heading("%s\u2014%s" % (code, title.strip()))
                         continue
                     ym = YEAR_RE.search(title)
@@ -300,7 +303,7 @@ def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section
                         title = re.sub(r",\s*By\s+[A-Z][^,()]+?\s*(?=\(|$)", " ", title).strip()
                         st["work_id"] = w.new_work(code, title, int(ym.group(1)) if ym else None,
                                                    st["section"] or section, library, author)
-                    st.update(heading=None, sub=None, seq=0, para_since=False)
+                    st.update(heading=None, sub=None, seq=0, para_since=False, month=None)
                     continue
             buf = st["buf"]
             if t:

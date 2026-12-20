@@ -361,6 +361,7 @@ check("Ye Shall Receive Power is one work, not twelve months", "YRP - Ye Shall R
       and "January - " not in t and "1655 paragraphs" in t, t)
 t, err, _ = call("egw_outline", {"work": "YRP", "contains": "January"})
 check("its months are chapter headings", "January\u2014The Coming of the Spirit" in t, t)
+check("every January reading carries its month", "January \u2014 A Burning Fire" in t and t.count("\n  ") >= 25, t)
 
 proc.stdin.close()
 proc.wait(timeout=10)

@@ -5,9 +5,11 @@
 - *Ye Shall Receive Power* is one work again. The CD-ROM lists each of its
   months as a work of its own, coded `January` ... `December` ("The Coming of
   the Spirit" ...), though every paragraph's reference is `YRP`. The months
-  now go into `YRP` (1,655 paragraphs) with the month as the chapter heading
-  ("January—The Coming of the Spirit"), so `works: ["YRP"]`, `egw_outline`
-  and the counts by work treat it as one book. Ellen White's books: 126
+  now go into `YRP` (1,655 paragraphs), and every reading's heading carries
+  its month ("January — A Burning Fire"; the first of each month also gives
+  the month's title, "January—The Coming of the Spirit"), so `works: ["YRP"]`,
+  `egw_outline` and the counts by work treat it as one book and
+  `egw_outline` with `contains: "January"` lists all 31 January readings. Ellen White's books: 126
   (was 138). Rebuild with `python build_index.py`.
 
 ## 1.3.0 — 2026-12-18
