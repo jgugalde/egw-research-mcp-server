@@ -57,6 +57,8 @@ MONTHS = {m: i for i, m in enumerate(
     "January February March April May June July August September October "
     "November December".split(), 1)}
 MON3 = {m[:3]: i for m, i in MONTHS.items()}
+# Books the CD-ROM splits into one "work" per month, coded January ... December.
+MONTH_PARTS = {"YRP"}
 
 # ---------------------------------------------------------------- Bible refs
 BOOKS = [
@@ -283,6 +285,13 @@ def parse_egw(src, w, library="EGW", accept=None, skip=(), authors=None, section
                     flush()
                     emit_pending()
                     title = wm.group(2)
+                    cur = st["work_id"]
+                    if code in MONTHS and cur and w.works[cur - 1][1] in MONTH_PARTS:
+                        # Ye Shall Receive Power: the CD-ROM lists each month as a work of its own
+                        # ("January - The Coming of the Spirit"), though its references are all YRP.
+                        st.update(heading=None, sub=None, para_since=False)
+                        set_heading("%s\u2014%s" % (code, title.strip()))
+                        continue
                     ym = YEAR_RE.search(title)
                     if code in skip:
                         st["work_id"] = None

@@ -18,7 +18,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("EGW_DB", os.path.join(HERE, "egw.sqlite"))
-SERVER_INFO = {"name": "egw-research", "version": "1.3.0"}
+SERVER_INFO = {"name": "egw-research", "version": "1.3.1"}
 PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
 MAX_OUT = 60000          # characters per tool result
 

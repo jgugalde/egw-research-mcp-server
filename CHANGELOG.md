@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 — 2026-12-20
+
+- *Ye Shall Receive Power* is one work again. The CD-ROM lists each of its
+  months as a work of its own, coded `January` ... `December` ("The Coming of
+  the Spirit" ...), though every paragraph's reference is `YRP`. The months
+  now go into `YRP` (1,655 paragraphs) with the month as the chapter heading
+  ("January—The Coming of the Spirit"), so `works: ["YRP"]`, `egw_outline`
+  and the counts by work treat it as one book. Ellen White's books: 126
+  (was 138). Rebuild with `python build_index.py`.
+
 ## 1.3.0 — 2026-12-18
 
 Eight more infobases from the EGW Research 2008 CD (index schema 4; rebuild

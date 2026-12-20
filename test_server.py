@@ -356,6 +356,11 @@ t, err, _ = call("egw_read", {"work": "HRSC", "heading": "Book 3", "count": 2})
 check("read a historical work from a heading", "{HRSC \u00b6" in t and "Book 3" in t, t)
 t, err, _ = call("egw_context", {"ref": "1865 JNA, CRBJ 7.1", "before": 1, "after": 1})
 check("context for a pioneer paragraph", count_paras(t) == 3, t)
+t, err, _ = call("egw_list_works", {"query": "Receive Power"})
+check("Ye Shall Receive Power is one work, not twelve months", "YRP - Ye Shall Receive Power" in t
+      and "January - " not in t and "1655 paragraphs" in t, t)
+t, err, _ = call("egw_outline", {"work": "YRP", "contains": "January"})
+check("its months are chapter headings", "January\u2014The Coming of the Spirit" in t, t)
 
 proc.stdin.close()
 proc.wait(timeout=10)
