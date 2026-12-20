@@ -73,20 +73,27 @@ New to the connector? [docs/USER-GUIDE.md](docs/USER-GUIDE.md) shows how to
 search each library on its own and all of them together, with tested examples.
 [docs/QUICK-REFERENCE.md](docs/QUICK-REFERENCE.md) is a one-page summary of the
 tools, their options and the reference formats, with ways to use the connector
-alongside BibleWorks. Full parameters are in [docs/TOOLS.md](docs/TOOLS.md).
+alongside BibleWorks and its companion, egw2-research. Full parameters are in
+[docs/TOOLS.md](docs/TOOLS.md).
+
+The companion [egw2-research-mcp-server](https://github.com/jgugalde/egw2-research-mcp-server)
+indexes the White Estate's current EPUB editions: books published after 2008,
+the original source of compilation paragraphs, and labels on adaptations. This
+server keeps what only the CD-ROM has: the Topical Index, the Scripture Index
+and the Bibliography. The quick reference has a table of which to use for what.
 
 ### Coverage (Comprehensive Research Edition 2008)
 
 | Library | Works | Paragraphs | Cited by |
 |---|---:|---:|---|
-| Ellen G. White writings (`EGW`) | 408 | 256,826 | printed reference (250,279 have one) |
+| Ellen G. White writings (`EGW`) | 396 | 256,826 | printed reference (250,279 have one) |
 | EGW Biography (`BIO`) | 9 | 20,616 | printed reference (20,580 have one) |
 | Ellen G. White Reference Works (`REF`) | 16 | 21,404 | ¶ number, with printed page |
 | White Estate Research Documents (`DOC`) | 110 | 18,379 | ¶ number, with printed page |
 | Stories about Ellen G. White (`STOR`) | 8 | 4,769 | ¶ number, with printed page |
 | Words of the Adventist Pioneers (`APL`) | 399 | 542,456 | printed reference (536,602 have one) |
 | Historical Reference Works (`HIST`) | 5 | 22,285 | ¶ number |
-| **Total** | **955** | **886,735** | |
+| **Total** | **943** | **886,735** | |
 
 | Index or reference | Entries |
 |---|---:|
@@ -95,7 +102,7 @@ alongside BibleWorks. Full parameters are in [docs/TOOLS.md](docs/TOOLS.md).
 | Bibliography of the Complete Published Ellen G. White Writings | 652 |
 | Noah Webster's 1828 *American Dictionary of the English Language* | 70,568 |
 
-- **Ellen White:** 138 books, 64 periodicals, 27 Manuscript Releases volumes,
+- **Ellen White:** 126 books, 64 periodicals, 27 Manuscript Releases volumes,
   12 miscellaneous collections and 167 pamphlets.
 - **Biography:** the CD's Biography infobase also repeats six works already in
   her writings (*Life Sketches* 1880, 1888 and 1915, *Christian Experience and
@@ -200,7 +207,7 @@ Comprehensive Research Edition 2008 these are:
 APL   works=399 paragraphs=542456 with_ref=536602
 BIO   works=9 paragraphs=20616 with_ref=20580
 DOC   works=110 paragraphs=18379 with_ref=18379
-EGW   works=408 paragraphs=256826 with_ref=250279
+EGW   works=396 paragraphs=256826 with_ref=250279
 HIST  works=5 paragraphs=22285 with_ref=22285
 REF   works=16 paragraphs=21404 with_ref=21404
 STOR  works=8 paragraphs=4769 with_ref=4769
@@ -329,7 +336,7 @@ schema and the known limitations.
 ```
 server.py                         MCP server (stdio, standard library only)
 build_index.py                    export -> SQLite FTS5 index
-test_server.py                    end-to-end test suite (143 checks)
+test_server.py                    end-to-end test suite (146 checks)
 claude_desktop_config.example.json
 docs/USER-GUIDE.md                how to search the libraries, with examples
 docs/QUICK-REFERENCE.md           one-page summary of tools, options and reference formats

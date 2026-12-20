@@ -1,10 +1,10 @@
 # EGW Research quick reference
 
-Dec 18, 2026 · @Jeffrey Ugalde
+Dec 20, 2026 · @Jeffrey Ugalde
 
 ## Overview
 
-egw-research is a search server on your computer that holds the full text of the Ellen G. White Estate’s EGW Research 2008 CD-ROM, indexed for fast searching. The current index was built on December 18, 2026.
+egw-research is a search server on your computer that holds the full text of the Ellen G. White Estate’s EGW Research 2008 CD-ROM, indexed for fast searching. The current index was built on December 20, 2026.
 
 What the index holds:
 
@@ -16,7 +16,7 @@ What the index holds:
 
 You don’t need to name tools. Ask Claude in plain words, such as “find where Ellen White comments on Daniel 8:14.” This guide names each tool and its options so you can ask for exactly what you want.
 
-Searches cover only Ellen White’s own writings unless you ask for another library.
+Searches cover only Ellen White’s own writings unless you ask for another library. A second connector, egw2-research, holds her writings as the White Estate publishes them today; the sections on egw2-research and on choosing a connector below cover it.
 
 ## Libraries and sections
 
@@ -24,7 +24,7 @@ Every search tool takes a `library` option. Use one code, several codes separate
 
 | Code | Library | What it contains | Works | Paragraphs |
 | --- | --- | --- | --- | --- |
-| EGW | Ellen G. White writings (default) | Books (138), Periodicals (64), Manuscript Releases (27), Miscellaneous Collections (12), Pamphlets (167) | 408 | 256,826 |
+| EGW | Ellen G. White writings (default) | Books (126), Periodicals (64), Manuscript Releases (27), Miscellaneous Collections (12), Pamphlets (167) | 396 | 256,826 |
 | APL | Words of the Adventist Pioneers | J. White, Bates, Andrews, U. Smith, A. T. Jones, Waggoner, Miller, Himes and others: Periodicals (39), Books (243), Pamphlets (106), Study Guides (4), Letters (6), Sermons (1) | 399 | 542,456 |
 | HIST | Historical Reference Works | D'Aubigné, Edersheim, Foxe, Luther, Wylie | 5 | 22,285 |
 | REF | Reference works about her ministry | Messenger of the Lord, Her Critics, A Prophet Among You and others | 16 | 21,404 |
@@ -198,6 +198,52 @@ Example: for `prevent`, Webster gives the older senses “to go before; to prece
 
 Cite quotations by the {reference} shown with each paragraph. Historical works, reference works, research documents and stories have no printed references, so they are cited by work code and paragraph number, such as {HRSC ¶808}, with the printed page where the text has one.
 
+## egw2-research: the current White Estate edition
+
+egw2-research holds Ellen White’s writings as the White Estate publishes them today on egwwritings.org, built from its EPUB books. Its index was built on December 20, 2026 (version 2.3.0). Its tools are named `egw2_…` and work like the `egw_…` tools above, so both connectors can run at once.
+
+| Library | egw2-research | egw-research |
+| --- | --- | --- |
+| Ellen White’s writings (EGW) | 311,603 paragraphs: books (158), periodicals (67), pamphlets (200), Manuscript Releases (27), collections (11) | 256,826 paragraphs |
+| Adventist Pioneers (APL) | 542,456 paragraphs, copied from the CD-ROM with the same references | 542,456 paragraphs |
+| Historical works (HIST) | 26 works | 5 works |
+| Study guides (SG) | 29 works | none |
+| Biography, reference works, research documents, stories | Yes | Yes |
+| Topical Index, Scripture Index, Bibliography | No | Yes |
+| Webster’s 1828 | 70,568 entries, A to Z | 70,568 entries, A to Z |
+| Bible citations linked | 120,882 | 103,515 |
+
+It has eleven tools: `egw2_search`, `egw2_count`, `egw2_get`, `egw2_context`, `egw2_read`, `egw2_outline`, `egw2_list_works`, `egw2_scripture`, `egw2_define`, `egw2_about`, and one with no egw-research counterpart, `egw2_from_source`.
+
+### What egw2-research adds
+
+- **Where a compilation paragraph came from.** A paragraph from a compilation shows its original source, such as “Source: Testimonies for the Church 7:14 (1902)”. That counts sources printed at the end of the paragraph after a dash as well as those printed as notes.
+- **egw2\_from\_source** works the other way: give it an original and it lists every compilation that reprints it. A book code works (“7T 14” is read as *Testimonies for the Church* 7:14, “MH 349” as *The Ministry of Healing*, 349), and numbers stay whole (“7:14” never matches “5:146”).
+- **Labels on books that are not her exact words.** Adaptations in today’s language (*Humble Hero*, *Love Under Fire*, *Steps to Jesus*, *True Education* …), condensations (*From Eternity Past*, *From Here to Forever* …) and devotionals with inclusive wording (*Homeward Bound*, *From the Heart*, *Christ Triumphant*, *To Be Like Jesus*) say so in brackets after their title. *A Call to Stand Apart* is in two forms: AC is a paraphrase and CSA is her original wording.
+- **A year for every Ellen White book**, so year filters and chronological order include the newer compilations.
+- **Books published after 2008**, such as *Ministry to the Cities* (2012) and *Homeward Bound* (2015), and the SDA Bible Commentary’s Ellen G. White comments, each indexed under the verse it comments on.
+
+The two editions number some paragraphs differently. Check a reference in the edition you will cite.
+
+## Which connector to use
+
+Use egw-research for the indexes and egw2-research for current wording and newer books; either works for the pioneers and Webster’s 1828.
+
+| Task | Connector | Tool |
+| --- | --- | --- |
+| Where she comments on a verse, including pages that don’t cite it | egw-research | `egw_scripture` (Scripture Index) |
+| Paragraphs citing a verse, in books published after 2008 too | egw2-research | `egw2_scripture` |
+| A subject in the Topical Index | egw-research | `egw_topic` |
+| Publication facts for a book | egw-research | `egw_bibliography` |
+| Where a compilation paragraph came from, or where a passage was reprinted | egw2-research | `egw2_from_source` |
+| Wording as the White Estate publishes it today | egw2-research | `egw2_get` |
+| Books published after 2008, study guides, the 21 added historical works | egw2-research | `egw2_search` |
+| The Adventist pioneers | Either | `egw_search` or `egw2_search` with library APL |
+| A word’s meaning in 1828 | Either | `egw_define` or `egw2_define` |
+| Checking a quotation | Both | `egw_get` and `egw2_get`, to compare the two editions |
+
+Quote Ellen White from the original book. Where a compilation, adaptation or devotional gives the passage, trace it to its source first.
+
 ## Working with BibleWorks
 
 BibleWorks 9 supplies the Bible text, the Greek and Hebrew, and word searches. egw-research supplies what Ellen White and the pioneers wrote about it. These four workflows combine them.
@@ -234,10 +280,11 @@ BibleWorks also has 11 Spanish Bibles, such as r60 (Reina-Valera 1960). The EGW 
 - **Editorial text is left out.** Prefaces, forewords and compilers’ notes are skipped unless you set `include_editorial`.
 - **Year filters use the publication year.** A book compiled after her death carries the compilation’s year, not the year she first wrote the material. *Last Day Events* (1992) counts as 1992. To date her own words, search periodicals and manuscript releases, or sort chronologically.
 - **Compilations repeat earlier material.** The same paragraph can appear in an original source and in several later compilations. Prefer the earliest source when you cite.
-- **Some editions adapt the wording.** *Christ Triumphant* (CTr, 1999) is marked Gender Neutral. Check its wording against the original source before quoting it.
+- **Some editions adapt the wording.** *Christ Triumphant* (CTr, 1999) is marked Gender Neutral. Check its wording against the original source before quoting it. egw2-research labels these books, and the adaptations and condensations, in brackets after their title.
 - **egw\_read needs a heading as printed.** A heading search for “Investigative Judgment” in GC found nothing. List the headings first with `egw_outline` and `contains`, or start from a reference or sequence number.
+- **Ye Shall Receive Power is one book, YRP.** Each reading’s heading starts with its month (“January — A Burning Fire”), so `egw_outline` on YRP with `contains` “January” lists all 31 January readings.
 - **Results come in pages.** When a reply says “More results: call again with offset=N,” ask for the next page.
 - **Counts are paragraphs.** egw\_count counts matching paragraphs, not every use of a word.
 - **Index entries come from the printed index.** A few carry raw marks such as `???` or brackets. Read the page with egw\_get before relying on one.
-- **The source is the 2008 CD-ROM.** Works first published after 2008 are not in the index.
+- **The source is the 2008 CD-ROM.** Works first published after 2008 are not in the index. Use egw2-research for those.
 - **Rebuilding the index.** egw\_about shows the build date and the source files. If the index is rebuilt, check it again.

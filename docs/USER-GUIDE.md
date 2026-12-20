@@ -20,7 +20,7 @@ For every parameter, see [TOOLS.md](TOOLS.md).
 
 | Library | Name to use | What it holds | How a paragraph is cited |
 |---|---|---|---|
-| Ellen G. White writings | `EGW` (the default) | 408 works: books, periodical articles, manuscript releases, pamphlets, compilations | `{DA 123.2}`, `{RH, March 25, 1890 par. 8}` |
+| Ellen G. White writings | `EGW` (the default) | 396 works: books, periodical articles, manuscript releases, pamphlets, compilations | `{DA 123.2}`, `{RH, March 25, 1890 par. 8}` |
 | EGW Biography | `BIO` (or say "biography") | A. L. White's 6 volumes, *Woman of Vision*, *Ellen G. White in Europe*, the *Life Sketches* manuscript | `{3BIO 415.5}` |
 | Ellen G. White Reference Works | `REF` (or "reference works") | 16 books about her ministry: *Messenger of the Lord*, *Ellen G. White and Her Critics*, *A Prophet Among You* … | `{MOL ¶1133}`, shown with its printed page |
 | White Estate Research Documents | `DOC` (or "documents") | 110 papers: *101 Questions on the Sanctuary*, *The "Shut Door" Documents*, the 1907 Kellogg interview, tithe, 1888 … | `{SDD ¶229}`, with page |
